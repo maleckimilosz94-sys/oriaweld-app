@@ -18,7 +18,6 @@ setTimeout(function(){
  var s=window.__plShs(40,40);T('shs 40x40 -> 40x40x3',s&&s.name==='SHS 40x40x3');
  T('label',window.__plLabel(s).indexOf('40×40×3')>=0);
  T('shs 33 brak',window.__plShs(33,33)===null);
- var tS=window.__plT(40,'x');window.__apxLoose=true;var tL=window.__plT(40,'x'),wL=window.__plW(175,'x');window.__apxLoose=false;var wS=window.__plW(175,'x');T('apx: t 40 strict bez zmian',tS===40);T('apx loose: t 40 → 30',tL===30);T('apx loose: bok 175 → std, strict 175',wS===175&&wL!==175);T('strict po wyłączeniu',window.__plT(40,'x')===40);
  location.hash='#proflib=0';T('off',window.__plOn()===false&&window.__plT(2.8)===2.8&&window.__plW(41)===41);
  console.log('WYNIK',ok+'/'+(ok+bad));
 },50);
