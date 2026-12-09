@@ -3,6 +3,8 @@
    zwolnienie canvasów (width=0). Błąd → Error z komunikatem PL. Ścieżka demo/desktop (fetch→AUTO.run) nie przechodzi tędy. */
 (function(){
 var MAXPX=2400;
+/* oria-212 N4: oryginalne bajty JPG/PNG także dla dłuższego boku 3000–3600 px (≤9 Mpx bez zmian, iOS-bezpieczne), np. 1500×3247 – upload = ścieżka demo. OFF: #imgfull=0 / localStorage oria_imgfull=0 → 3000 jak 2.7 */
+function RAWMAX(){try{if(/[#&]imgfull=1/.test(location.hash)||localStorage.getItem('oria_imgfull')==='1')return 3600}catch(e){}return 3000}/* oria-218: N4 tylko #imgfull=1 (bez flag = 2.7) */
 function isHeic(f){return !!f&&(/image\/hei[cf]/i.test(f.type||'')||/\.(heic|heif)$/i.test(f.name||''))}
 function okType(f){return !f||!f.type||/^image\//.test(f.type)||/\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(f.name||'')}
 function free(c){try{if(c){c.width=0;c.height=0}}catch(e){}}
@@ -36,7 +38,7 @@ window.__imgNorm=function(src){var f=(typeof Blob!='undefined'&&src instanceof B
  var url=f?URL.createObjectURL(f):src;
  var done=function(){if(f)try{URL.revokeObjectURL(url)}catch(e){}};
  var rawURL=function(img,u){/* oria-183 LOAD-1: obraz ≤3000 px i ≤9 Mpx (bezpieczne dla iOS: limit canvas 16,7 Mpx) i jest JPG/PNG → oddaj ORYGINALNE bajty (bez re-kodowania canvasem): silnik jest bardzo wrażliwy na rekompresję JPEG (06: bent 602×580×70 → blacha 40×15) */
-  var W=img.naturalWidth||img.width,H=img.naturalHeight||img.height;if(!f||!u||!/^image\/(jpeg|png)$/i.test(f.type||'')||Math.max(W,H)>3000||W*H>9e6||f.size>25*1048576)return u;
+  var W=img.naturalWidth||img.width,H=img.naturalHeight||img.height;if(!f||!u||!/^image\/(jpeg|png)$/i.test(f.type||'')||Math.max(W,H)>RAWMAX()||W*H>9e6||f.size>25*1048576)return u;
   return new Promise(function(res){var r=new FileReader();r.onload=function(){res(typeof r.result=='string'&&r.result.length>100?r.result:u)};r.onerror=function(){res(u)};r.readAsDataURL(f)})};
  return decode(url).then(function(img){var u=render(img);if(!u)return new Promise(function(r){setTimeout(r,250)}).then(function(){return decode(url)}).then(function(i2){return rawURL(i2,render(i2))});return rawURL(img,u)})
  .then(function(u){done();if(!u)throw new Error(MSG);return u},function(e){done();throw new Error(isHeic(f)?HEIC:(e&&e.message&&e.message!='decode'?e.message:MSG))})};
