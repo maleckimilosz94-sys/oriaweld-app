@@ -93,6 +93,23 @@ function silh154(m,v,L){if(window.__noIso154)return;var cv=m.info&&m.info.sheet;
  var rep={view:[o.x,o.y,o.w,o.h].map(Math.round),silh:[x0+R,y0+R,Wp,Hp],ang:[aa,ab].map(function(z){return Math.round(z*1800/Math.PI)/10}),L0:{a:Math.round(L.a),b:Math.round(L.b),v:L.v},bN:Math.round(bN),hB:Math.round(hB),aN:Math.round(aN),hA:Math.round(hA)};
  if(okB&&!okA){L.b=bN;rep.use='b z sylwetki'}else if(okA&&!okB){L.a=aN;rep.use='a z sylwetki'}else if(okA&&okB){m.__isoAsk='niejednoznaczne (a i b)';rep.use='konflikt – bez zmian'}else{rep.use='bez zmian'}
  m.__iso154=rep;console.log('p2mid: iso154 '+JSON.stringify(rep))}
+function isoPosts(v,L,W,H){var pu=[],segs=(v&&v.segs)||[];
+ var lv=segs.filter(function(q){return Math.abs(q.ang-90)<8&&q.len>=0.6*L.v}).map(function(q){var cx=(q.a[0]+q.b[0])/2;return {x:cx,bt:Math.max(q.a[1],q.b[1])}});
+ if(lv.length<3)return pu;
+ var v15=segs.filter(function(q){return Math.abs(q.ang-90)<8&&q.len>=0.15*L.v}).map(function(q){return {x:(q.a[0]+q.b[0])/2,bt:Math.max(q.a[1],q.b[1])}}).sort(function(p,q){return q.bt-p.bt});
+ if(!v15.length)return pu;
+ var c0=v15[0].x,x1=Math.max.apply(0,lv.map(function(q){return q.x})),span=x1-c0,minSpan=0.5*L.a*Math.cos(25*Math.PI/180);
+ if(!(span>minSpan))return pu;
+ var maxL=Math.max(L.a,L.b,L.v),gapTol=Math.min(0.14*span,0.06*maxL),maxBandW=Math.min(0.26*span,0.12*maxL);
+ var sorted=lv.map(function(q){return q.x}).sort(function(p,q){return p-q}),bands=[];
+ sorted.forEach(function(x){var b=bands[bands.length-1];if(b&&(x-b.max)<=gapTol&&(x-b.min)<=maxBandW){b.s+=x;b.n++;b.max=x;b.m=b.s/b.n}else bands.push({min:x,max:x,s:x,n:1,m:x})});
+ var bL=-1;for(var i=0;i<bands.length;i++){if(c0>=bands[i].min-gapTol&&c0<=bands[i].max+gapTol){if(bL<0||Math.abs(c0-bands[i].m)<Math.abs(c0-bands[bL].m))bL=i}}
+ var bR=bands.length-1;if(bL<0||bL>=bR)return pu;
+ var xL=bands[bL].m,xR=bands[bR].m,bSpan=xR-xL;if(!(bSpan>minSpan))return pu;
+ for(var j=bL+1;j<bR;j++){var bd=bands[j];if(bd.n<2)continue;var u=(bd.m-xL)/bSpan;if(!(u>0.1&&u<0.9))continue;if(W>1.5*H&&Math.abs(u-0.5)<0.08)continue;pu.push(u)}
+ return pu;
+}
+window.__p2isoPosts=isoPosts;
 function isoFrame(m,C){var V=m.V||{},vs=[V.front,V.side,V.top].concat(V.all||[]).filter(function(v){return v&&v.segs&&v.segs.length});if(!vs.length)return null;
  vs.sort(function(a,b){return (b.isoFrac||0)*b.ob.w*b.ob.h-(a.isoFrac||0)*a.ob.w*a.ob.h});var v=vs[0],L={a:0,b:0,v:0};
  v.segs.forEach(function(q){var a=q.ang;if(a>=12&&a<=50)L.a=Math.max(L.a,q.len);else if(a>=130&&a<=168)L.b=Math.max(L.b,q.len);else if(Math.abs(a-90)<8)L.v=Math.max(L.v,q.len)});
@@ -104,11 +121,7 @@ function isoFrame(m,C){var V=m.V||{},vs=[V.front,V.side,V.top].concat(V.all||[])
  xs.forEach(function(x){zs.forEach(function(z){G.push(bar(x,0,z,x,H,z,t))})});
  [0,H].forEach(function(y){zs.forEach(function(z){G.push(bar(0,y,z,W,y,z,t))});xs.forEach(function(x){G.push(bar(x,y,0,x,y,D,t))})});
  if(W>1.5*H){G.push(bar(W/2,0,0,W/2,H,0,t));G.push(bar(W/2,0,D,W/2,H,D,t))}
- var np=0,pu=[];if(!window.__noIsoPosts){try{var lv=v.segs.filter(function(q){return Math.abs(q.ang-90)<8&&q.len>=0.6*L.v}).map(function(q){var cx=(q.a[0]+q.b[0])/2;return {x:cx,bt:Math.max(q.a[1],q.b[1])}});
-  if(lv.length>=3){var c0=v.segs.filter(function(q){return Math.abs(q.ang-90)<8&&q.len>=0.15*L.v}).map(function(q){return {x:(q.a[0]+q.b[0])/2,bt:Math.max(q.a[1],q.b[1])}}).sort(function(p,q){return q.bt-p.bt})[0].x,x1=Math.max.apply(0,lv.map(function(q){return q.x})),span=x1-c0;
-   if(span>0.5*L.a*Math.cos(25*Math.PI/180)){var xs2=lv.map(function(q){return q.x}).filter(function(x){var u=(x-c0)/span;return u>0.1&&u<0.9}).sort(function(p,q){return p-q}),cl=[];
-    xs2.forEach(function(x){var l=cl[cl.length-1];if(l&&x-l.m<15){l.s+=x;l.n++;l.m=l.s/l.n}else cl.push({s:x,n:1,m:x})});
-    cl.filter(function(c){return c.n>=2}).forEach(function(c){var u=(c.m-c0)/span;if(W>1.5*H&&Math.abs(u-0.5)<0.08)return;pu.push(+u.toFixed(2));G.push(bar(u*W,0,0,u*W,H,0,t));np++})}}}catch(e){console.log('p2mid: isoPosts err '+e)}}
+ var np=0,pu=[];if(!window.__noIsoPosts){try{isoPosts(v,L,W,H).forEach(function(u){pu.push(+u.toFixed(2));G.push(bar(u*W,0,0,u*W,H,0,t));np++})}catch(e){console.log('p2mid: isoPosts err '+e)}}
  window.__isoMembers={bars:G.length,posts:np,u:pu};console.log('p2mid: isoMembers '+JSON.stringify(window.__isoMembers));
  var g=mergeG(G);g=window.finalize?window.finalize(g):g;return {name:'rama przestrzenna (P2 + izometria)',geo:g,how:'P2: rama + izometria – krawędzie izo '+[L.a,L.b,L.v].map(Math.round).join('/')+' px → '+[W,H,D].map(Math.round).join('×')+' mm'+(gab>0?' (gabaryt z P2)':' (skala z rysunku – sprawdź)')+', profil '+t+'×'+t+(np?' · '+np+' słupki pośrednie z izo (przód)':''),force:1,p2iso:1}}
 window.__p2isoFrame=isoFrame;/* t937u: eksport dla iso_ref_first.js */
