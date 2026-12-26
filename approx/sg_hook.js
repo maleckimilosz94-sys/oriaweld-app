@@ -11,7 +11,7 @@ function mk(m){var g=window.__approxGraph;if(!g&&!k&&window.OriaSGFromBeta){try{
  if(!v.ok){console.warn('approx: graf niepoprawny',v.errors);return null;}var r=window.OriaSGBuild.build(g);
  var c={name:'przybliżony (graf)',approx:1,group:r.group,geo:r.geo,meshes:r.meshes,how:'Approximate SG v'+g.schema_version+' · '+r.meshes+' elementów · '+(g.questions||[]).length+' pytań'};
  if(window.__approxBound&&window.OriaApproxBoundary){try{c.bound=window.OriaApproxBoundary.evaluate({sg:g,compose:window.__viewCompose||null});window.__approxBoundLast=c.bound;}catch(e){console.warn('approx bound',e)}}
- if(window.__p2Gate&&window.OriaP2Gate){var pg=window.OriaP2Gate.check(c.bound||null,window.OriaP2Gate.p2State());c.p2gate=pg;window.__p2GateLast=pg;console.log('p2gate:',pg.allowed?'OK':'STOP','|',pg.reason);if(!pg.allowed){c.gated=1;return null;}}
+ if(window.__p2GateApprox&&window.OriaP2Gate){var pg=window.OriaP2Gate.check(c.bound||null,window.OriaP2Gate.p2State());c.p2gate=pg;window.__p2GateLast=pg;console.log('p2gate:',pg.allowed?'OK':'STOP','|',pg.reason);if(!pg.allowed){c.gated=1;return null;}}
  window.__approxCands.push(c);if(m)m.approxCand=c;console.log('approx: kandydat obok —',c.how);return c;}
 /* ETAP 4.2: m.a3b powstaje po candidates() (iso_lock) -> odroczone mk dla approxeng */
 function late(m){if(!m||m.a3b||m.__approxLate||window.__approxEngGraph||!(window.__approxEng||new URLSearchParams(location.search).get('approxeng')==='1'))return;m.__approxLate=1;var n=0;(function p(){var mm=(window.AUTO&&window.AUTO.last)||m;if(mm&&mm.a3b){try{mk(mm)}catch(e){console.warn('approx late',e)}return;}if(++n<240)setTimeout(p,500);})();}
