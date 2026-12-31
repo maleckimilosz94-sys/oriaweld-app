@@ -73,7 +73,16 @@ var FR=/(^|\s)rama(\s|$)|^rama/i;
    Projekt OWB-01 (expected.json) podaje width × depth × height = 1200 × 600 × 800 – ta sama bryła w zapisie silnika to 1200 × 800 × 600. */
 /* GPT v2: znacznik „już dociągnięte” na GEOMETRII (WeakSet), nie na obiekcie kandydata – nowe c.geo przy ponownym candidates() jest dociągane, ta sama geometria nigdy dwa razy */
 var FIT=typeof WeakSet==='function'?new WeakSet():{has:function(){return false},add:function(){}};
-function fit(m,c,D,info){if(!c||!c.geo||FIT.has(c.geo))return;FIT.add(c.geo);c.geo.computeBoundingBox();var b=c.geo.boundingBox,cur=[b.max.x-b.min.x,b.max.y-b.min.y,b.max.z-b.min.z];if(!cur.every(function(x){return x>0}))return;
+function fit(m,c,D,info){if(!c||!c.geo||FIT.has(c.geo))return;FIT.add(c.geo);
+ /* oria-249-owbon: role rzutów niepewne (brak podpisów i brak zgodności rzutów) i mniej niż 3 osie z wymiarem → przypisanie wymiarów do osi niepewne.
+    Nie nadpisuję wymiaru bryły, jeśli nowa wartość jest już wymiarem INNEJ osi tej bryły, a dotychczasowa wartość tej osi występuje na rysunku jako inny wymiar
+    (np. rama płaska drabinkowa: szerokość 860 → długość poprzeczki 1342, która jest już głębokością). */
+ if(!info.rolesSrc&&D.filter(Boolean).length<3){c.geo.computeBoundingBox();var b0=c.geo.boundingBox,cur0=[b0.max.x-b0.min.x,b0.max.y-b0.min.y,b0.max.z-b0.min.z];
+  var near=function(a,b){return !!(a&&b)&&Math.abs(a-b)/Math.max(a,b)<0.03};
+  var onSheet=function(x){return ((m&&m.nums)||[]).some(function(n){if(!n)return false;if(n.p&&near(+n.p.value,x))return true;var t=String(n.text||'').replace(/,\d+$/,'').replace(/[^0-9.]/g,'');return near(+t,x)})};
+  var conflict=[0,1,2].some(function(i){return D[i]&&!near(D[i],cur0[i])&&[0,1,2].some(function(j){return j!==i&&near(D[i],cur0[j])})&&onSheet(cur0[i])});
+  if(conflict){info.fit.push([c.name,'role rzutów niepewne i <3 osie z wymiarem – bez zmian (wartość innej osi)']);c.how=(c.how||'')+' · #vdim: role rzutów niepewne – gabaryt bez zmian';return}}
+c.geo.computeBoundingBox();var b=c.geo.boundingBox,cur=[b.max.x-b.min.x,b.max.y-b.min.y,b.max.z-b.min.z];if(!cur.every(function(x){return x>0}))return;
  var tryMap=function(T){var ok=true,e=0,n=0;for(var i=0;i<3;i++){if(!T[i])continue;var r=T[i]/cur[i];if(r<0.4||r>2.5)ok=false;else{e+=Math.abs(Math.log(r));n++}}return {ok:ok,e:n?e/n:9,n:n}};
  var T0=D.slice(),T1=[D[2],D[1],D[0]],a0=tryMap(T0),a1=tryMap(T1),T=null,n3=!!(D[0]&&D[1]&&D[2]);
  /* GPT v2: <3 osi z wymiarem – zamiana szerokość↔głębokość (T1) nie ma podstawy (trzecia oś byłaby skalowana wymiarem innej osi). Tylko układ wprost (T0); gdy T1 pasuje wyraźnie lepiej, orientacja jest niepewna → bez skalowania */

@@ -53,6 +53,12 @@ const cc2={name:'rama przestrzenna',geo:g2(1300,850,600)};const ic2={fit:[],role
 const cr={name:'rama przestrzenna',geo:g2(600,800,1200)};K.fit({},cr,[1200,800,600],{fit:[],rolesSrc:'podpisy'});const sr=cr.geo.bb.max;T('3 osie, role pewne: zamiana + obrót → X=1200 '+[sr.x,sr.y,sr.z].map(Math.round)+' '+cr.how, Math.round(sr.x)===1200&&Math.round(sr.z)===600&&/obrót/.test(cr.how||''));
 const cr2={name:'rama przestrzenna',geo:g2(600,800,1200)};K.fit({},cr2,[1200,800,600],{fit:[],rolesSrc:null});T('3 osie, role niepewne: bez obrotu', !/obrót/.test(cr2.how||''));
 const cr3={name:'rama przestrzenna',geo:g2(1200,800,600)};const ir3={fit:[],rolesSrc:'podpisy'};K.fit({},cr3,[1200,800,600],ir3);T('zgodna – bez zmian', ir3.fit[0][1]==='zgodny'&&!cr3.how);
+// oria-249-owbon: role niepewne + <3 osie – nie nadpisuj osi wartością, która jest już wymiarem innej osi, gdy obecna wartość jest na rysunku
+{const mk=()=>{const c={name:'rama płaska drabinkowa (izometria – ISO first)',geo:g2(860,120,1342)};return c};
+const nums=[{text:'1342,00',p:{value:1342}},{text:'860,00',p:{value:800}},{text:'180,00',p:{value:180}}];
+const cA=mk();const iA={fit:[],rolesSrc:null};K.fit({nums},cA,[1342,800,null],iA);const sA=cA.geo.bb.max;T('role niepewne, 2 osie, konflikt osi → bez zmian '+[sA.x,sA.y,sA.z].map(Math.round), Math.round(sA.x)===860&&Math.round(sA.z)===1342);
+const cB=mk();const iB={fit:[],rolesSrc:'podpisy'};K.fit({nums},cB,[1342,800,null],iB);T('role pewne → dotychczasowe zachowanie (bez tej blokady)', !/niepewne – gabaryt bez zmian/.test(cB.how||''));
+const cC=mk();const iC={fit:[],rolesSrc:null};K.fit({nums:[{text:'1342',p:{value:1342}}]},cC,[1342,800,null],iC);T('obecnej wartości nie ma na rysunku → bez tej blokady', !/niepewne – gabaryt bez zmian/.test(cC.how||''));}
 // znacznik na geometrii: ta sama geometria nie jest skalowana drugi raz; nowa geometria na tym samym kandydacie – tak
 const cd={name:'rama z profili',geo:g2(1000,700,600)};const idd={fit:[],rolesSrc:'podpisy'};K.fit({},cd,[1200,800,600],idd);const g1=cd.geo;K.fit({},cd,[1200,800,600],idd);T('ta sama geometria – jedno skalowanie', Math.round(g1.bb.max.x)===1200);
 T('kandydat nie dostaje znacznika c.__vdim', cd.__vdim===undefined);
