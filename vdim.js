@@ -1,11 +1,13 @@
-/* oria-250 #vdim (domyślnie OFF): wymiary konstrukcji z liczb wymiarowych, nie z pikseli ramek.
+/* oria-250 #vdim (od oria-249-owbon domyślnie ON; wyłącznik #vdim=0): wymiary konstrukcji z liczb wymiarowych, nie z pikseli ramek.
    (a) skala liczona osobno dla każdego rzutu z jego własnych wymiarów; (b) role rzutów najpierw z podpisów FRONT/TOP/SIDE (PL/DE), potem ze zgodności rzutów;
    (c) gabaryt w mm z wymiarów (X: przód/góra poziomo, Y: przód/bok pionowo, Z: góra pionowo / bok poziomo); (d) szerszy wzorzec napisu gabarytu – tylko kontrola;
    (e) dociąganie do wymiarów każdej ramy (kandydaci „rama …”), tylko gdy ≥2 osie z wymiarem. Bryły obrotowe / rury / certoLow / mixpp ręczny / PDF b2e – bez zmian.
    OFF: plik nic nie instaluje (żadnych opakowań funkcji), więc wynik = bez pliku. Reguły ogólne, bez stałych pod konkretny rysunek. */
 (function(){'use strict';
 function q(){try{return location.hash+'&'+location.search}catch(e){return ''}}
-function on(){try{if(window.__vdim===1||window.__vdim===true)return true;return /[#&?]vdim=1(?:&|$)/.test(q()+'&')}catch(e){return false}}
+/* oria-249-owbon: moduł WŁĄCZONY domyślnie; awaryjny wyłącznik #vdim=0 (hash lub query) albo #def28=0 (wszystkie domyślne naraz). #vdim=1 nadal włącza. */
+function defOn(n){try{var h=q()+'&';var m=new RegExp('[#&?]'+n+'=([01])(?:&|$)').exec(h);if(m)return m[1]==='1';var w=window['__'+n];if(w===0||w===false)return false;if(w===1||w===true)return true;if(/[#&?]def28=0(?:&|$)/.test(h))return false;return true}catch(e){return false}}
+function on(){return defOn('vdim')}
 var U=function(t){return String(t||'').toUpperCase().replace(/[ĄÀÁÂ]/g,'A').replace(/Ć/g,'C').replace(/[ĘÉÈ]/g,'E').replace(/Ł/g,'L').replace(/Ń/g,'N').replace(/[ÓÖÔ]/g,'O').replace(/Ś/g,'S').replace(/[ŹŻ]/g,'Z').replace(/Ü/g,'U').replace(/ß/g,'SS').replace(/\s+/g,' ').trim()};
 /* podpisy rzutów; przed słowem nie może stać litera (numer widoku „01”, „2TOPVIEW” dozwolone) */
 var NL='(?:^|[^A-Z])';

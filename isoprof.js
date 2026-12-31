@@ -1,4 +1,4 @@
-/* oria-251 #isoprof (domyślnie OFF): profil ramy przestrzennej z izometrii (isoFrame, p2_mid.js) brany z oznaczenia profilu na rysunku
+/* oria-251 #isoprof (od oria-249-owbon domyślnie ON; wyłącznik #isoprof=0): profil ramy przestrzennej z izometrii (isoFrame, p2_mid.js) brany z oznaczenia profilu na rysunku
    (RHS/SHS/RK/□/KWADRAT/PROFIL ZAMKNIĘTY/QUADRATROHR/RECHTECKROHR A×B[×t]), zamiast „2% największego wymiaru” (p2_mid.js:102).
    (a) parser oznaczeń: x/X/×/*, spacje, przecinek dziesiętny, „mm”, błędy OCR O→0 w liczbach, zapis odwrotny „40×40×3 RHS”; L, Ø/CHS, IPE/HEA/HEB/UPN rozpoznawane, ale nie budowane (zostaje stara reguła);
    (b) wybór: jedno oznaczenie przekroju zamkniętego na rysunku. GPT v2: kilka RÓŻNYCH przekrojów (albo obok nich inne kształty: L/Ø/I) → nie biorę najczęstszego,
@@ -8,8 +8,10 @@
    OFF: plik nic nie instaluje (żadnych opakowań funkcji), więc wynik = bez pliku. Reguły ogólne, bez stałych pod konkretny rysunek. */
 (function(){'use strict';
 function q(){try{return location.hash+'&'+location.search}catch(e){return ''}}
-function on(){try{if(window.__isoprof===1||window.__isoprof===true)return true;return /[#&?]isoprof=1(?:&|$)/.test(q()+'&')}catch(e){return false}}
-function vdimOn(){try{if(window.__vdim===1||window.__vdim===true)return true;return /[#&?]vdim=1(?:&|$)/.test(q()+'&')}catch(e){return false}}
+/* oria-249-owbon: moduł WŁĄCZONY domyślnie; awaryjny wyłącznik #isoprof=0 (hash lub query) albo #def28=0 (wszystkie domyślne naraz). #isoprof=1 nadal włącza. */
+function defOn(n){try{var h=q()+'&';var m=new RegExp('[#&?]'+n+'=([01])(?:&|$)').exec(h);if(m)return m[1]==='1';var w=window['__'+n];if(w===0||w===false)return false;if(w===1||w===true)return true;if(/[#&?]def28=0(?:&|$)/.test(h))return false;return true}catch(e){return false}}
+function on(){return defOn('isoprof')}
+function vdimOn(){return defOn('vdim')}
 /* ---------- (a) parser ---------- */
 function norm(t){return String(t||'').toUpperCase().replace(/[×✕✖⨯*]/g,'X').replace(/[▢◻⬜☐]/g,'□').replace(/Ę/g,'E').replace(/Ą/g,'A').replace(/Ó/g,'O').replace(/[ \t\u00a0]+/g,' ')}
 function num(s){if(s==null)return null;if(!/\d/.test(s))return null;var z=String(s).replace(/O/g,'0').replace(',','.');/* „01”, „05” – numer widoku/pozycji, nie wymiar */if(/^0\d/.test(z))return null;var v=parseFloat(z);return isFinite(v)?v:null}

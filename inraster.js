@@ -1,4 +1,4 @@
-/* oria-253 #inraster (domyślnie OFF): PDF, który w praktyce jest jednym obrazem rastrowym (skan/zdjęcie rysunku), idzie tą samą ścieżką co zdjęcie
+/* oria-253 #inraster (od oria-249-owbon domyślnie ON; wyłącznik #inraster=0): PDF, który w praktyce jest jednym obrazem rastrowym (skan/zdjęcie rysunku), idzie tą samą ścieżką co zdjęcie
    wgrane polem pliku (__imgNorm z img_load.js: oryginalne bajty ≤3000 px i ≤9 Mpx, większe → 2400 px JPEG 0,92), zamiast renderu strony przez pdf.js
    (index.html:1935: przeskalowanie do 3000 px PNG + gałęzie __pdfUpload).
    Wykrycie ze STRUKTURY strony (lista operatorów pdf.js): dokładnie jeden obraz, który po złożeniu macierzy (cm, save/restore, formy) pokrywa stronę
@@ -9,7 +9,9 @@
    Nie-raster (PDF wektorowy, mieszany) → dotychczasowa funkcja bez zmian. OFF: plik nic nie instaluje. Bez progów pod konkretny rysunek. */
 (function(){'use strict';
 function q(){try{return location.hash+'&'+location.search}catch(e){return ''}}
-function on(){try{if(window.__inraster===1||window.__inraster===true)return true;return /[#&?]inraster=1(?:&|$)/.test(q()+'&')}catch(e){return false}}
+/* oria-249-owbon: moduł WŁĄCZONY domyślnie; awaryjny wyłącznik #inraster=0 (hash lub query) albo #def28=0 (wszystkie domyślne naraz). #inraster=1 nadal włącza. */
+function defOn(n){try{var h=q()+'&';var m=new RegExp('[#&?]'+n+'=([01])(?:&|$)').exec(h);if(m)return m[1]==='1';var w=window['__'+n];if(w===0||w===false)return false;if(w===1||w===true)return true;if(/[#&?]def28=0(?:&|$)/.test(h))return false;return true}catch(e){return false}}
+function on(){return defOn('inraster')}
 var COVER=0.97;/* jak __pdfRasterJpeg (index.html:1927) */
 /* GPT v2: lista operatorów pdf.js 4.10.38 (vendor/pdfjs, pj.OPS – 90 pozycji) podzielona jawnie. Operator spoza listy NIEMALUJĄCYCH, TEKSTU i OBRAZU
    (stroke/fill/cieniowanie/maski/powtórzenia/grupy obrazów inline/adnotacje/paintXObject/nieznane) = rysowanie → PDF nie jest „samym obrazem”. Lista dozwolonych zamiast listy zakazanych:

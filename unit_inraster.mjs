@@ -1,6 +1,6 @@
 // test jednostkowy #inraster (node): wykrywanie „PDF = obraz” ze struktury strony (pdf.js – ta sama wersja co aplikacja) i wyciąganie JPEG
 import fs from 'fs';import {pathToFileURL} from 'url';import path from 'path';const W=path.resolve(process.argv[2]||'.');let ok=0,bad=0;const VB=process.argv.includes("-v");const T=(n,c)=>{if(VB)console.log((c?"ok   ":"FAIL ")+n);if(c){ok++}else{bad++;console.log('FAIL',n)}};
-globalThis.window={addEventListener(){throw new Error('listener przy OFF')}};globalThis.location={hash:'',search:''};const orig=function(){};window.__pdfRasterJpeg=orig;
+globalThis.window={addEventListener(){throw new Error('listener przy OFF')}};globalThis.location={hash:'#inraster=0',search:''};/* oria-249-owbon: domyślnie ON, OFF = #inraster=0 */const orig=function(){};window.__pdfRasterJpeg=orig;
 new Function(fs.readFileSync(W+'/inraster.js','utf8'))();T('OFF nie podmienia __pdfRasterJpeg',window.__pdfRasterJpeg===orig);const K=window.__inrasterCore;
 // 1. czysta klasyfikacja
 const V=[0,0,1000,700];
@@ -72,7 +72,7 @@ u=enc('%PDF-1.4\n5 0 obj << /Subtype /Image /Filter /DCTDecode /Length 50 >>\nst
  if(ncv)for(const g of ['ImageData','Image','Path2D','DOMMatrix','DOMPoint','DOMRect'])if(!globalThis[g]&&ncv[g])globalThis[g]=ncv[g];
  const mk=(blobOk=true)=>{if(!ncv)return {width:0,height:0};const cv=ncv.createCanvas(1,1);cv.toBlob=cb=>setTimeout(()=>cb(blobOk?{size:7}:null),5);return cv};
  async function runWrap(file,opt={}){const listeners=[];const win={__pjOPS:pj.OPS,addEventListener(ev,fn){listeners.push(fn)},__imgNorm:async f=>({norm:true,type:f.type,size:f.size}),__pdfRasterJpeg:async()=>({ORIG:true})};
-  const loc={hash:opt.off?'':'#inraster=1',search:''};const cv=mk(opt.blobOk!==false);
+  const loc={hash:opt.off?'#inraster=0':(opt.dflt?'':'#inraster=1'),search:''};const cv=mk(opt.blobOk!==false);
   const doc={createElement:(t)=>{cv.made=(cv.made||0)+1;return cv}};const FF=class{constructor(parts,name,o){this.parts=parts;this.type=o&&o.type;this.size=parts.reduce((a,x)=>a+(x.size||x.length||x.byteLength||0),0)}};
   new Function('window','location','document','File','setTimeout',src)(win,loc,doc,FF,setTimeout);
   if(opt.off)return {off:!listeners.length&&!(win.__pdfRasterJpeg.__inraster)};

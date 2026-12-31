@@ -2,7 +2,7 @@
 const fs=require('fs');const W=process.argv[2];global.THREE=require(W+'/lib/three.min.js');
 let ok=0,bad=0;const T=(n,c)=>{if(c){ok++}else{bad++;console.log('FAIL',n)}};
 // OFF: żadnych opakowań ani listenerów
-global.window={addEventListener(){throw new Error('listener przy OFF')}};global.location={hash:'',search:''};window.candidates=function(){};const c0=window.candidates;
+global.window={addEventListener(){throw new Error('listener przy OFF')}};global.location={hash:'#isoprof=0',search:''};/* oria-249-owbon: domyślnie ON, OFF = #isoprof=0 */window.candidates=function(){};const c0=window.candidates;
 eval(fs.readFileSync(W+'/isoprof.js','utf8'));T('OFF nie opakowuje candidates',window.candidates===c0);const K=window.__isoprofCore;
 const P1=s=>{const r=K.parse(s).filter(p=>p.shape==='rect');return r[0]?[r[0].w,r[0].h,r[0].t].join('/'):'-'};
 const cases=[['RHS 40x40x3','40/40/3'],['RHS40×40×3','40/40/3'],['rhs 40 X 40 X 3 mm','40/40/3'],['RHS 40 mm x 40 mm x 3 mm','40/40/3'],['SHS 4O×4O×3','40/40/3'],['RHS 4O*40*3','40/40/3'],

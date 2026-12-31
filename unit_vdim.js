@@ -1,5 +1,5 @@
 // test jednostkowy #vdim (node): czyste funkcje z vdim.js, bez przeglądarki
-const fs=require('fs');global.window={addEventListener(){} };global.location={hash:'',search:''};
+const fs=require('fs');global.window={addEventListener(){} };global.location={hash:'#vdim=0',search:''};/* oria-249-owbon: domyślnie ON, OFF = #vdim=0 */
 eval(fs.readFileSync(process.argv[2]+'/vdim.js','utf8'));const K=window.__vdimCore;let ok=0,bad=0;const T=(n,c)=>{if(c){ok++}else{bad++;console.log('FAIL',n)}};
 T('OFF nie opakowuje candidates', window.candidates===undefined);
 // podpisy
