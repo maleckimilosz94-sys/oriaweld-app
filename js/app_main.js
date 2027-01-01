@@ -1057,6 +1057,43 @@ function frameClose(m,v,P,pw,k){if(window.__noFrameClose||/[#&?]fclose=0/.test(l
  var lm=Math.min.apply(0,V.map(function(p){return p.c1})),rm=Math.max.apply(0,V.map(function(p){return p.c2}));
  if(lm-x0>wp*1.2)mk(false,x0,x0+wp,yt,yb,'słupek lewy');if(x1-rm>wp*1.2)mk(false,x1-wp,x1,yt,yb,'słupek prawy');
  return {P:NP,how:'szacunkowe: '+add.join(', ')+(ext>0?' (szerokość z wymiaru '+Math.round(W*k)+' mm)':'')+' – profil '+(pw?Math.round(wp*k):Math.round(wp*k))+' mm',add:add,ext:ext>0};}
+/* oria-252-ppkcross #ppkprof: tylko NAPIS profilu ramy. OCR potrafi rozbić zapis z tabliczki na nakładające się pola („120x” + „20x60x3 RHS Steel”).
+   Pierwszeństwo ma pełny zapis z warstwy tekstowej PDF w tym samym miejscu. Bez zmian wykrywania prętów, geometrii i długości. Wyłącznik #ppkprof=0 (hash/query) lub window.__ppkprof=0. */
+function ppkProfOn(){try{var h=location.hash+'&'+location.search+'&';if(/[#&?]ppkprof=0(?:&|$)/.test(h))return false;var w=window.__ppkprof;return !(w===0||w===false)}catch(e){return false}}
+function ppkProfFix(m,prof){try{
+ if(!prof||!prof[3]||!m||!m.info||!ppkProfOn())return null;
+ var info=m.info,N=function(t){return String(t==null?'':t).toUpperCase().replace(/×/g,'X').replace(/,/g,'.')};
+ var parse=function(t){var q=N(t).trim().match(/^(?:(?:RHS|SHS)\s*)?([1-9]\d{1,2})\s*X\s*([1-9]\d{1,2})\s*X\s*(\d+(?:\.\d+)?)(?:\s+([A-ZĄĆĘŁŃÓŚŹŻ][A-ZĄĆĘŁŃÓŚŹŻ .\-]*))?$/);if(!q)return null;var a=+q[1],b=+q[2],w=+q[3];if(q[4]&&/^X(?:\s|$)/.test(q[4]))return null;if(!(w>0&&w<Math.min(a,b)/2))return null;return {a:q[1],b:q[2],t:q[3]}};
+ var oA=String(prof[1]),oB=String(prof[2]),oT=parseFloat(String(prof[3]).replace(',','.'));
+ var sameOther=function(c){return !!c&&+c.b===+oB&&+c.t===oT};
+ var longer=function(c){return sameOther(c)&&c.a.length>oA.length&&c.a.slice(c.a.length-oA.length)===oA};
+ var exact=function(c){return sameOther(c)&&+c.a===+oA};
+ var boxes=(Array.isArray(info.sheetBoxes)?info.sheetBoxes:[]).concat(Array.isArray(info.allBoxes)?info.allBoxes:[]).filter(function(b){return b&&typeof b==='object'&&String(b.text||'').trim()&&b.w>0&&b.h>0});
+ var row=function(a,b){if(a.vert||b.vert)return false;var ov=Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y);return ov>=0.6*Math.min(a.h,b.h)&&Math.abs((a.y+a.h/2)-(b.y+b.h/2))<=0.5*Math.max(a.h,b.h)};
+ var key=function(c){return c.a+'X'+c.b+'X'+c.t};
+ var pick=function(L,src){var U={};L.forEach(function(c){U[key(c)]=c});var ks=Object.keys(U);if(ks.length!==1)return null;var c=U[ks[0]];return {a:c.a,b:c.b,t:c.t,text:ks[0],src:src}};
+ /* warstwa tekstowa PDF: pełny profil zapisany w tym samym miejscu co ucięty odczyt OCR */
+ var PD=info.__ppkPdfProf,ocrHits=boxes.filter(function(b){var c=parse(b.text);return exact(c)||longer(c)});
+ if(Array.isArray(PD)&&PD.length&&ocrHits.length){var pl=[],pe=false;PD.forEach(function(d){if(!d)return;var near=ocrHits.some(function(b){var ox=Math.min(b.x+b.w,d.x+d.w)-Math.max(b.x,d.x),oy=Math.min(b.y+b.h,d.y+d.h)-Math.max(b.y,d.y);return ox>0&&oy>=0.5*Math.min(b.h,d.h)});if(!near)return;
+   var re=/(?:^|[^\d.,X])([1-9]\d{1,2})\s*X\s*([1-9]\d{1,2})\s*X\s*(\d+(?:\.\d+)?)(?![\d.,X])/g,t=N(d.text),q;
+   while((q=re.exec(t))){var c=parse(q[1]+'X'+q[2]+'X'+q[3]);if(longer(c))pl.push(c);else if(exact(c))pe=true;}
+   });
+   if(pl.length)return pe?null:pick(pl,'PDF');
+   if(pe)return null;}
+ var okB=boxes.filter(function(b){return b.conf==null||b.conf>=60}),found=[];
+ okB.forEach(function(a){okB.forEach(function(b){if(a===b||!(a.x<b.x)||!row(a,b))return;
+   var c=parse(b.text);if(!exact(c))return;
+   var at=N(a.text).replace(/\s+/g,'').replace(/^(RHS|SHS)/,'');
+   /* A = początkowy fragment pełnego zapisu, np. „120x” lub „120x6”; musi nakładać się na B (dwa odczyty tego samego napisu) */
+   if(!/^[1-9]\d{2}X[0-9X.]*$/.test(at)||parse(at))return;
+   var gap=b.x-(a.x+a.w);if(gap>=0)return;
+   if(a.x+a.w>b.x+b.w+Math.max(a.h,b.h))return;
+   var cand=parse(at.slice(0,3-oA.length)+N(b.text).trim().replace(/^(RHS|SHS)\s*/,''));
+   if(longer(cand)&&key(cand).indexOf(at)===0)found.push(cand);});});
+ return found.length?pick(found,'OCR'):null;
+}catch(e){window.__ppkprofErr=String(e&&e.message||e);return null;}}
+/* zapis warstwy tekstowej PDF przy arkuszu, do którego należy (bez przenoszenia na następny plik) */
+window.__ppkProfPdf=function(info,R){try{if(!info||!R||!Array.isArray(R.items))return;var L=[];R.items.forEach(function(it){if(!it||!it.s)return;var t=String(it.s);if(!/\d\s*[xX×]\s*\d/.test(t))return;var a=window.__pdfTxtMap(info,it.x,it.y),b=window.__pdfTxtMap(info,it.x+it.w,it.y+it.h);L.push({text:t,x:Math.min(a[0],b[0]),y:Math.min(a[1],b[1]),w:Math.abs(b[0]-a[0]),h:Math.abs(b[1]-a[1])});});Object.defineProperty(info,'__ppkPdfProf',{value:L,writable:true,configurable:true,enumerable:false});}catch(e){}};
 function frameGeo(m){var v=m.V.front||m.V.ortho[0],k=m.mmpx,P=(v.pairs||[]).slice(),gs=[],tx=(m.allText||'').toUpperCase(),prof=tx.match(/(?:RHS|SHS|PROFIL|KWADRAT|PROSTOK\S*)\s?(\d{2,3})\s?[X×]\s?(\d{2,3})(?:\s?[X×]\s?(\d+(?:[.,]\d+)?))?/)||tx.match(/\b(\d{2,3})\s?[X×]\s?(\d{2,3})(?:\s?[X×]\s?(\d+(?:[.,]\d+)?))?/),ipe=tx.match(/(?:IPE|HEA|HEB)\s?(\d{2,3})/),pw=null,ph=null,pt=0,kind='R';if(prof){pw=+prof[1];ph=+prof[2];pt=prof[3]?parseFloat(prof[3].replace(',','.')):Math.max(2,Math.round(pw/15));}if(ipe&&!prof){pw=Math.round(+ipe[1]*0.5);ph=+ipe[1];pt=Math.max(4,+ipe[1]/30);kind='I';}
  if(/RURA|TUBE|Ø|ø/.test(tx)&&!prof)kind='R';
  /* oria-195 (b): grubość/głębokość ramy z liczby przy rzucie bocznym (np. 1325×675×20) ma pierwszeństwo przed pomiarem obrysu bocznego: liczba równa jednemu z boków profilu → ten bok = głębokość; pt (ścianka) bez przecinka (15→1.5) */
@@ -1074,7 +1111,8 @@ function frameGeo(m){var v=m.V.front||m.V.ortho[0],k=m.mmpx,P=(v.pairs||[]).slic
  P.sort(function(a,b){return (b.hi-b.lo)-(a.hi-a.lo)});var PAL=[[0.90,0.49,0.13],[0.23,0.51,0.96],[0.13,0.70,0.40],[0.85,0.25,0.30],[0.60,0.40,0.85],[0.95,0.75,0.15]],pos=[],col=[];
  P.forEach(function(p,ix){var w=pw||(window.__plW?window.__plW(p.s*k,'frame_w'):p.s*k),d=ph||w,_ps=(!pw&&window.__plShs)?window.__plShs(w,d):null,t=pt||(_ps?_ps.t:Math.max(2,w/12)),len=(p.hi-p.lo)*k,c=(p.c1+p.c2)/2,g=memberGeo(w,d,t,len,p.h,kind);if(p.h)g.translate(((p.lo+p.hi)/2-v.ob.x)*k,(v.ob.y+v.ob.h-c)*k,0);else g.translate((c-v.ob.x)*k,(v.ob.y+v.ob.h-(p.lo+p.hi)/2)*k,0);var cc=PAL[ix%PAL.length],a=g.attributes.position.array;for(var i=0;i<a.length;i++)pos.push(a[i]);for(var i=0;i<a.length/3;i++)col.push(cc[0],cc[1],cc[2]);});
  if(!P.length)return null;var g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.userData.parts=P.length;var PL=P.map(function(p){var w=pw||Math.round(window.__plW?window.__plW(p.s*k,false):p.s*k),d=ph||w,_ps=(!pw&&kind!='I'&&window.__plShs)?window.__plShs(w,d):null;return (kind=='I'?(ipe?ipe[0]:'dwuteownik'):_ps?'profil '+window.__plLabel(_ps):'profil '+w+'×'+d+(pt?'×'+pt:''))+', dł. '+Math.round((p.hi-p.lo)*k)+' mm, '+(p.h?'poziomo':'pionowo')+(p.est?' (szacunkowe)':'')});
- if(m.kindAlias=='mixpp')m.__fm={raw:g.clone(),P:P.map(function(p){return {h:p.h,c1:p.c1,c2:p.c2,lo:p.lo,hi:p.hi,s:p.s,est:p.est}}),pw:pw,ph:ph,pt:pt,k:k,v:v};var fg0=finalize(g);fg0.userData.partsList=PL;return {geo:fg0,how:P.length+' prętów'+(m.frameSrc?' z pasów materiału (połączenia doczołowe)':'')+(m.frameEst?' · '+m.frameEst:'')+' (każdy osobny kolor), przekrój '+(kind=='I'?'dwuteowy':'zamknięty')+(prof?' z opisu '+prof[0]:ipe?' '+ipe[0]:' z rozstawu linii')};}
+ if(m.kindAlias=='mixpp')m.__fm={raw:g.clone(),P:P.map(function(p){return {h:p.h,c1:p.c1,c2:p.c2,lo:p.lo,hi:p.hi,s:p.s,est:p.est}}),pw:pw,ph:ph,pt:pt,k:k,v:v};var _pp=null;if(prof&&kind!='I'){try{_pp=ppkProfFix(m,prof);if(_pp){var _po='profil '+pw+'×'+ph+(pt?'×'+pt:'')+', dł. ',_nw=pw,_nh=ph;if(+_nw===+prof[1])_nw=+_pp.a;else if(+_nh===+prof[1])_nh=+_pp.a;var _pn='profil '+_nw+'×'+_nh+(pt?'×'+pt:'')+', dł. ';PL=PL.map(function(t){return t.indexOf(_po)===0?_pn+t.slice(_po.length):t});}}catch(e){_pp=null;window.__ppkprofErr=String(e&&e.message||e)}}
+var fg0=finalize(g);fg0.userData.partsList=PL;return {geo:fg0,how:P.length+' prętów'+(m.frameSrc?' z pasów materiału (połączenia doczołowe)':'')+(m.frameEst?' · '+m.frameEst:'')+' (każdy osobny kolor), przekrój '+(kind=='I'?'dwuteowy':'zamknięty')+(prof?' z opisu '+(_pp?_pp.text:prof[0]):ipe?' '+ipe[0]:' z rozstawu linii')};}
 /* oria-198 mixpp: „mieszana: profile + płyty” – tylko ręczny wybór (kchip data-alias=mixpp). Rama z profili (frameGeo) + płyty wykryte jako materiał, którego nie tłumaczą pręty ramy
    (maska materiału z frameStrips minus prostokąty prętów): cienki prostokąt = płyta „od krawędzi” (stopa/podkładka; głębokość szacunkowa), zwarty = blacha węzłowa (grubość z „t=” albo 8 mm szacunkowo).
    Wyłącznik: window.__noMixpp / #mixpp=0. Zwraca [{x,y,w,h (px arkusza), thin, tri:[corner]|null, a(px maski), fill}]. */
