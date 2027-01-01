@@ -73,6 +73,14 @@ var FR=/(^|\s)rama(\s|$)|^rama/i;
    Projekt OWB-01 (expected.json) podaje width × depth × height = 1200 × 600 × 800 – ta sama bryła w zapisie silnika to 1200 × 800 × 600. */
 /* GPT v2: znacznik „już dociągnięte” na GEOMETRII (WeakSet), nie na obiekcie kandydata – nowe c.geo przy ponownym candidates() jest dociągane, ta sama geometria nigdy dwa razy */
 var FIT=typeof WeakSet==='function'?new WeakSet():{has:function(){return false},add:function(){}};
+/* oria-251-ppklist: długości na liście elementów po dociągnięciu gabarytu #vdim (przyczyna: c1_ppk_sheetpress_bottom_frame – gabaryt 1666→1342, lista nadal 1666) */
+function ppkOn(){try{var h=q()+'&';if(/[#&?]ppklist=0(?:&|$)/.test(h))return false;var w=window.__ppklist;if(w===0||w===false)return false;return true}catch(e){return true}}
+var PLRX=/^(.*profil[^,]*, dł\. )(\d+)( mm, (poziomo|pionowo).*)$/;
+function ppkList(c,K,rot){if(!ppkOn()||!c||!c.geo||!c.geo.userData)return null;var PL=c.geo.userData.partsList;if(!Array.isArray(PL)||!PL.length)return null;
+ /* skalowanie jest przed obrotem: pręt poziomy biegnie wzdłuż X (K[0]), pionowy wzdłuż Y (K[1]); obrót 90° wokół Y długości nie zmienia */
+ var chg=[];
+ var out=PL.map(function(t){var mm=PLRX.exec(String(t));if(!mm)return t;var f=mm[4]==='poziomo'?K[0]:K[1];if(!(f>0)||Math.abs(f-1)<=0.02)return t;var L0=+mm[2],L1=Math.round(L0*f);if(L1===L0)return t;chg.push(L0+'→'+L1);return mm[1]+L1+mm[3]});
+ if(!chg.length)return null;c.geo.userData.partsList=out;c.how=(c.how||'')+' · #ppklist: długości na liście elementów wg poprawionego gabarytu ('+chg.join(', ')+')';return chg}
 function fit(m,c,D,info){if(!c||!c.geo||FIT.has(c.geo))return;FIT.add(c.geo);
  /* oria-249-owbon: role rzutów niepewne (brak podpisów i brak zgodności rzutów) i mniej niż 3 osie z wymiarem → przypisanie wymiarów do osi niepewne.
     Nie nadpisuję wymiaru bryły, jeśli nowa wartość jest już wymiarem INNEJ osi tej bryły, a dotychczasowa wartość tej osi występuje na rysunku jako inny wymiar
@@ -99,7 +107,11 @@ c.geo.computeBoundingBox();var b=c.geo.boundingBox,cur=[b.max.x-b.min.x,b.max.y-
  if(!ch.length&&!blk.length&&!rot){info.fit.push([c.name,'zgodny']);return}
  if(ch.length||rot){if(ch.length){c.geo.scale(K[0],K[1],K[2]);c.geo.computeBoundingBox()}
   if(rot){c.geo.rotateY(Math.PI/2);c.geo.computeBoundingBox();ch.push('obrót 90° – X = szerokość przodu')}
-  if(window.finalize)try{c.geo=window.finalize(c.geo)}catch(e){}FIT.add(c.geo);c.how=(c.how||'')+' · #vdim: gabaryt z wymiarów ('+ch.join(', ')+')'}
+  if(window.finalize)try{c.geo=window.finalize(c.geo)}catch(e){}FIT.add(c.geo);c.how=(c.how||'')+' · #vdim: gabaryt z wymiarów ('+ch.join(', ')+')';
+   /* oria-251-ppklist: lista elementów ramy z rzutów (frameGeo: „profil …, dł. N mm, poziomo/pionowo”) jest liczona z pikseli × mmpx PRZED tym dociągnięciem.
+      Po skalowaniu bryły przepisuję długości tym samym współczynnikiem osi, wzdłuż której biegnie pręt (poziomo → X, pionowo → Y; skalowanie jest przed ewentualnym obrotem 90° wokół Y).
+      Tylko gdy ta oś była faktycznie skalowana; geometria, gabaryt i wybór bryły bez zmian. Wyłącznik #ppklist=0 (hash/query) lub window.__ppklist=0. */
+   if(ch.length)try{ppkList(c,K,rot)}catch(e){window.__ppklistErr=String(e&&e.message||e)}}
  if(blk.length)c.how=(c.how||'')+' · #vdim: oś niezgodna z wymiarem – nie skalowana ('+blk.join(', ')+'; bryła płaska?)';info.fit.push([c.name,ch.join(','),blk.join(',')])}
 /* GPT v2: dawne snap() (dociąganie 3–20 % przy <2 osiach) usunięte – od 24a321d nie było wywoływane (decyzja Kierownika: <2 osie → bez dociągania) */
 function wrapCand(){var o=window.candidates;if(typeof o!=='function'||o.__vdim)return false;var w=function(m){var info=null;try{if(m&&!protectedKind(m)&&!(m.manual||[]).length){var r=core(m);info=r.out;info.fit=[];m.vdim=info;
@@ -112,7 +124,7 @@ function isoFromLabel(m){var V=m.V;if(!V||V.iso)return null;var views=(V.ortho||
  var r={ob:[v.ob.x|0,v.ob.y|0,v.ob.w|0,v.ob.h|0],isoFrac:v.isoFrac!=null?+(+v.isoFrac).toFixed(3):null};if(!((v.isoFrac||0)>=0.1)){r.skip='za mało linii ukośnych';return r}
  /* przycięcie obrysu służy rzutom prostokątnym – widokowi ISO przywracam pełny obrys (także dla przywracania w finally wokół classify: obC) */var full=v.obPre||v.ob0;if(v.trim&&full&&full.w>=v.ob.w&&full.h>=v.ob.h){r.untrim=[full.w|0,full.h|0];v.ob=full;v.obC=full;v.poly=v.polyPre||null;v.polyC=v.poly;}v.iso=true;v.vdimIso=1;V.iso=v;var i=V.ortho.indexOf(v);if(i>=0)V.ortho.splice(i,1);r.set=1;return r}
 function wrapCls(){var o=window.classify;if(typeof o!=='function'||o.__vdim)return false;var w=function(m){try{if(m&&m.V&&!(m.manual||[]).length){var r=isoFromLabel(m);if(r)window.__vdimIso=r}}catch(e){window.__vdimErr=String(e&&e.message||e)}return o.apply(this,arguments)};w.__vdim=1;Object.keys(o).forEach(function(k){if(k!=='__vdim')w[k]=o[k]});window.classify=w;return true}
-window.__vdimCore={labels:labels,pairLabels:pairLabels,viewDims:viewDims,engDims:engDims,dedupe:dedupe,viewScale:viewScale,overallText:overallText,core:core,fit:fit,isoFromLabel:isoFromLabel};
+window.__vdimCore={labels:labels,pairLabels:pairLabels,viewDims:viewDims,engDims:engDims,dedupe:dedupe,viewScale:viewScale,overallText:overallText,core:core,fit:fit,isoFromLabel:isoFromLabel,ppkList:ppkList,ppkOn:ppkOn};
 if(!on())return;
 function inst(n){var a=wrapCand()||(window.candidates&&window.candidates.__vdim),b=wrapCls()||(window.classify&&window.classify.__vdim);if((!a||!b)&&n<20)setTimeout(function(){inst(n+1)},50)}
 window.addEventListener('load',function(){setTimeout(function(){setTimeout(function(){setTimeout(function(){setTimeout(function(){inst(0)},0)},0)},0)},0)});

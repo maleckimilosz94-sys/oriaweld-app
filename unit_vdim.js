@@ -103,4 +103,29 @@ T('overallText oznaczony jako tekst', K.overallText('External envelope 1200 x 60
 // limit kombinacji: BEZ reguły zachłannej – wszystkie role nieprzypisane
 {const VV=[],LL=[];for(let i=0;i<14;i++)VV.push({ob:{x:100+350*i,y:100,w:300,h:200}});['front','top','side','iso'].forEach((r,k)=>{for(let i=0;i<14;i++)LL.push({role:r,b:{x:100+350*i+30*k,y:315+20*k,w:500,h:16}})});
  const d=[];const R=K.pairLabels(VV,LL,d);T('limit kombinacji: role nieprzypisane '+JSON.stringify(R)+' '+d.join(' | '),Object.keys(R).length===0&&d.some(x=>/przekroczony limit/.test(x)));}
+// oria-251-ppklist: lista elementów ramy z rzutów po dociągnięciu gabarytu #vdim (c1_ppk_sheetpress_bottom_frame)
+{const mk=(x,y,z,pl)=>{const g=geo(x,y,z);g.userData={partsList:pl.slice()};return g};
+ const PL0=['profil 20×60×3, dł. 1666 mm, poziomo','profil 20×60×3, dł. 1666 mm, poziomo'];
+ // c1_ppk: bryła 1666×938×60 → 1342×860×60 (D=[1342,860,null]); pręty poziome wzdłuż X
+ let c={name:'rama z profili',geo:mk(1666,938,60,PL0)};K.fit({},c,[1342,860,null],{fit:[]});let s=c.geo.bb.max;
+ T('c1_ppk gabaryt '+[s.x,s.y,s.z].map(Math.round), Math.round(s.x)===1342&&Math.round(s.y)===860&&Math.round(s.z)===60);
+ T('c1_ppk lista '+JSON.stringify(c.geo.userData.partsList), c.geo.userData.partsList.join('|')==='profil 20×60×3, dł. 1342 mm, poziomo|profil 20×60×3, dł. 1342 mm, poziomo');
+ T('c1_ppk opis how', /#ppklist: długości na liście elementów wg poprawionego gabarytu \(1666→1342, 1666→1342\)/.test(c.how||''));
+ // pręt pionowy skalowany osią Y; wpisy innego formatu bez zmian
+ c={name:'rama z profili',geo:mk(1666,938,60,['profil 20×60×3, dł. 938 mm, pionowo','2 × belka (wzdłuż dłuższego boku) RHS 40×40×3, dł. cięcia 1666 mm','razem 4 elementów'])};K.fit({},c,[1342,860,null],{fit:[]});
+ T('pionowy wg Y, inne wpisy bez zmian '+JSON.stringify(c.geo.userData.partsList), c.geo.userData.partsList.join('|')==='profil 20×60×3, dł. 860 mm, pionowo|2 × belka (wzdłuż dłuższego boku) RHS 40×40×3, dł. cięcia 1666 mm|razem 4 elementów');
+ // wyłącznik #ppklist=0 → lista jak dotąd (1666), gabaryt poprawiony
+ location.hash='#ppklist=0';c={name:'rama z profili',geo:mk(1666,938,60,PL0)};K.fit({},c,[1342,860,null],{fit:[]});s=c.geo.bb.max;
+ T('#ppklist=0 lista bez zmian '+JSON.stringify(c.geo.userData.partsList), c.geo.userData.partsList.join('|')===PL0.join('|')&&Math.round(s.x)===1342);
+ location.hash='#vdim=0';location.search='?ppklist=0';c={name:'rama z profili',geo:mk(1666,938,60,PL0)};K.fit({},c,[1342,860,null],{fit:[]});
+ T('?ppklist=0 lista bez zmian', c.geo.userData.partsList.join('|')===PL0.join('|'));location.search='';
+ window.__ppklist=0;c={name:'rama z profili',geo:mk(1666,938,60,PL0)};K.fit({},c,[1342,860,null],{fit:[]});
+ T('__ppklist=0 lista bez zmian', c.geo.userData.partsList.join('|')===PL0.join('|'));window.__ppklist=undefined;
+ // gabaryt zgodny (bez skalowania) → lista bez zmian
+ c={name:'rama z profili',geo:mk(1342,860,60,['profil 20×60×3, dł. 1342 mm, poziomo'])};K.fit({},c,[1342,860,null],{fit:[]});
+ T('bez skalowania lista bez zmian', c.geo.userData.partsList[0]==='profil 20×60×3, dł. 1342 mm, poziomo'&&!/#ppklist/.test(c.how||''));
+ // skalowana tylko oś Y: pręt poziomy (oś X) bez zmian
+ c={name:'rama z profili',geo:mk(1342,938,60,PL0)};K.fit({},c,[1342,860,null],{fit:[]});
+ T('tylko Y skalowana → poziome bez zmian '+JSON.stringify(c.geo.userData.partsList), c.geo.userData.partsList.join('|')===PL0.join('|'));
+}
 console.log('vdim unit',ok+'/'+(ok+bad));process.exit(bad?1:0);
