@@ -1,11 +1,13 @@
-/* oria-250 #vdim (domyślnie OFF): wymiary konstrukcji z liczb wymiarowych, nie z pikseli ramek.
+/* oria-250 #vdim (od oria-249-owbon domyślnie ON; wyłącznik #vdim=0): wymiary konstrukcji z liczb wymiarowych, nie z pikseli ramek.
    (a) skala liczona osobno dla każdego rzutu z jego własnych wymiarów; (b) role rzutów najpierw z podpisów FRONT/TOP/SIDE (PL/DE), potem ze zgodności rzutów;
    (c) gabaryt w mm z wymiarów (X: przód/góra poziomo, Y: przód/bok pionowo, Z: góra pionowo / bok poziomo); (d) szerszy wzorzec napisu gabarytu – tylko kontrola;
    (e) dociąganie do wymiarów każdej ramy (kandydaci „rama …”), tylko gdy ≥2 osie z wymiarem. Bryły obrotowe / rury / certoLow / mixpp ręczny / PDF b2e – bez zmian.
    OFF: plik nic nie instaluje (żadnych opakowań funkcji), więc wynik = bez pliku. Reguły ogólne, bez stałych pod konkretny rysunek. */
 (function(){'use strict';
 function q(){try{return location.hash+'&'+location.search}catch(e){return ''}}
-function on(){try{if(window.__vdim===1||window.__vdim===true)return true;return /[#&?]vdim=1(?:&|$)/.test(q()+'&')}catch(e){return false}}
+/* oria-249-owbon: moduł WŁĄCZONY domyślnie; awaryjny wyłącznik #vdim=0 (hash lub query) albo #def28=0 (wszystkie domyślne naraz). #vdim=1 nadal włącza. */
+function defOn(n){try{var h=q()+'&';var m=new RegExp('[#&?]'+n+'=([01])(?:&|$)').exec(h);if(m)return m[1]==='1';var w=window['__'+n];if(w===0||w===false)return false;if(w===1||w===true)return true;if(/[#&?]def28=0(?:&|$)/.test(h))return false;return true}catch(e){return false}}
+function on(){return defOn('vdim')}
 var U=function(t){return String(t||'').toUpperCase().replace(/[ĄÀÁÂ]/g,'A').replace(/Ć/g,'C').replace(/[ĘÉÈ]/g,'E').replace(/Ł/g,'L').replace(/Ń/g,'N').replace(/[ÓÖÔ]/g,'O').replace(/Ś/g,'S').replace(/[ŹŻ]/g,'Z').replace(/Ü/g,'U').replace(/ß/g,'SS').replace(/\s+/g,' ').trim()};
 /* podpisy rzutów; przed słowem nie może stać litera (numer widoku „01”, „2TOPVIEW” dozwolone) */
 var NL='(?:^|[^A-Z])';
@@ -71,7 +73,16 @@ var FR=/(^|\s)rama(\s|$)|^rama/i;
    Projekt OWB-01 (expected.json) podaje width × depth × height = 1200 × 600 × 800 – ta sama bryła w zapisie silnika to 1200 × 800 × 600. */
 /* GPT v2: znacznik „już dociągnięte” na GEOMETRII (WeakSet), nie na obiekcie kandydata – nowe c.geo przy ponownym candidates() jest dociągane, ta sama geometria nigdy dwa razy */
 var FIT=typeof WeakSet==='function'?new WeakSet():{has:function(){return false},add:function(){}};
-function fit(m,c,D,info){if(!c||!c.geo||FIT.has(c.geo))return;FIT.add(c.geo);c.geo.computeBoundingBox();var b=c.geo.boundingBox,cur=[b.max.x-b.min.x,b.max.y-b.min.y,b.max.z-b.min.z];if(!cur.every(function(x){return x>0}))return;
+function fit(m,c,D,info){if(!c||!c.geo||FIT.has(c.geo))return;FIT.add(c.geo);
+ /* oria-249-owbon: role rzutów niepewne (brak podpisów i brak zgodności rzutów) i mniej niż 3 osie z wymiarem → przypisanie wymiarów do osi niepewne.
+    Nie nadpisuję wymiaru bryły, jeśli nowa wartość jest już wymiarem INNEJ osi tej bryły, a dotychczasowa wartość tej osi występuje na rysunku jako inny wymiar
+    (np. rama płaska drabinkowa: szerokość 860 → długość poprzeczki 1342, która jest już głębokością). */
+ if(!info.rolesSrc&&D.filter(Boolean).length<3){c.geo.computeBoundingBox();var b0=c.geo.boundingBox,cur0=[b0.max.x-b0.min.x,b0.max.y-b0.min.y,b0.max.z-b0.min.z];
+  var near=function(a,b){return !!(a&&b)&&Math.abs(a-b)/Math.max(a,b)<0.03};
+  var onSheet=function(x){return ((m&&m.nums)||[]).some(function(n){if(!n)return false;if(n.p&&near(+n.p.value,x))return true;var t=String(n.text||'').replace(/,\d+$/,'').replace(/[^0-9.]/g,'');return near(+t,x)})};
+  var conflict=[0,1,2].some(function(i){return D[i]&&!near(D[i],cur0[i])&&[0,1,2].some(function(j){return j!==i&&near(D[i],cur0[j])})&&onSheet(cur0[i])});
+  if(conflict){info.fit.push([c.name,'role rzutów niepewne i <3 osie z wymiarem – bez zmian (wartość innej osi)']);c.how=(c.how||'')+' · #vdim: role rzutów niepewne – gabaryt bez zmian';return}}
+c.geo.computeBoundingBox();var b=c.geo.boundingBox,cur=[b.max.x-b.min.x,b.max.y-b.min.y,b.max.z-b.min.z];if(!cur.every(function(x){return x>0}))return;
  var tryMap=function(T){var ok=true,e=0,n=0;for(var i=0;i<3;i++){if(!T[i])continue;var r=T[i]/cur[i];if(r<0.4||r>2.5)ok=false;else{e+=Math.abs(Math.log(r));n++}}return {ok:ok,e:n?e/n:9,n:n}};
  var T0=D.slice(),T1=[D[2],D[1],D[0]],a0=tryMap(T0),a1=tryMap(T1),T=null,n3=!!(D[0]&&D[1]&&D[2]);
  /* GPT v2: <3 osi z wymiarem – zamiana szerokość↔głębokość (T1) nie ma podstawy (trzecia oś byłaby skalowana wymiarem innej osi). Tylko układ wprost (T0); gdy T1 pasuje wyraźnie lepiej, orientacja jest niepewna → bez skalowania */

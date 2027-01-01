@@ -1,6 +1,6 @@
 // test jednostkowy #members (node): pręty z geometrii, połączenia (przelot / naroże), długości cięcia, gabaryt; OFF bez instalacji
 const fs=require('fs');const W=process.argv[2];global.THREE=require(W+'/lib/three.min.js');let ok=0,bad=0;const T=(n,c)=>{if(c){ok++}else{bad++;console.log('FAIL',n)}};
-global.window={addEventListener(){throw new Error('listener przy OFF')}};global.location={hash:'#vdim=1',search:''};window.rebuild=function(){};const r0=window.rebuild;
+global.window={addEventListener(){throw new Error('listener przy OFF')}};global.location={hash:'#vdim=1&isoprof=0&members=0',search:''};/* oria-249-owbon: domyślnie ON, OFF = #members=0 */window.rebuild=function(){};const r0=window.rebuild;
 eval(fs.readFileSync(W+'/isoprof.js','utf8'));eval(fs.readFileSync(W+'/members.js','utf8'));T('OFF nie opakowuje rebuild',window.rebuild===r0);const K=window.__membersCore,IP=window.__isoprofCore;
 function bar(x0,y0,z0,x1,y1,z1,t){const g=new THREE.BoxGeometry(Math.abs(x1-x0)||t,Math.abs(y1-y0)||t,Math.abs(z1-z0)||t);g.translate((x0+x1)/2,(y0+y1)/2,(z0+z1)/2);return g}
 function mergeG(G){let n=0;G=G.map(g=>g.index?g.toNonIndexed():g);G.forEach(g=>n+=g.attributes.position.count);const a=new Float32Array(n*3);let o=0;G.forEach(g=>{a.set(g.attributes.position.array,o);o+=g.attributes.position.array.length});const r=new THREE.BufferGeometry();r.setAttribute('position',new THREE.BufferAttribute(a,3));return r}

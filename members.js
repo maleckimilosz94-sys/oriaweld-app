@@ -1,4 +1,4 @@
-/* oria-252 #members (domyślnie OFF): lista elementów ramy z izometrii z DŁUGOŚCIAMI CIĘCIA zamiast prętów od węzła do węzła.
+/* oria-252 #members (od oria-249-owbon domyślnie ON; wyłącznik #members=0): lista elementów ramy z izometrii z DŁUGOŚCIAMI CIĘCIA zamiast prętów od węzła do węzła.
 Działa PO wyborze bryły (opakowanie rebuild, po #isoprof) i tylko gdy wybrana jest rama z izometrii z profilem z opisu (#isoprof) – wybór bryły i oceny kandydatów bez zmian.
 Pręty odczytane z geometrii (osiowe prostopadłościany; rura z 4 ścianek = 1 pręt). Połączenia z topologii:
 - koniec pręta leży WEWNĄTRZ innego pręta (tamten biegnie dalej) → pręt docięty do lica: −½ wymiaru tamtego profilu wzdłuż osi pręta;
@@ -7,7 +7,9 @@ Pręty odczytane z geometrii (osiowe prostopadłościany; rura z 4 ścianek = 1 
 Geometria przebudowana do długości cięcia (gabaryt bez zmian, kontrolowany). OFF: plik nic nie instaluje. Bez stałych pod konkretny rysunek. */
 (function(){'use strict';
 function q(){try{return location.hash+'&'+location.search}catch(e){return ''}}
-function flag(n){try{if(window['__'+n]===1||window['__'+n]===true)return true;return new RegExp('[#&?]'+n+'=1(?:&|$)').test(q()+'&')}catch(e){return false}}
+/* oria-249-owbon: moduł WŁĄCZONY domyślnie; awaryjny wyłącznik #members=0 (hash lub query) albo #def28=0 (wszystkie domyślne naraz). #members=1 nadal włącza. */
+function defOn(n){try{var h=q()+'&';var m=new RegExp('[#&?]'+n+'=([01])(?:&|$)').exec(h);if(m)return m[1]==='1';var w=window['__'+n];if(w===0||w===false)return false;if(w===1||w===true)return true;if(/[#&?]def28=0(?:&|$)/.test(h))return false;return true}catch(e){return false}}
+function flag(n){return defOn(n)}
 function on(){return flag('members')}
 /* pudełka po 36 wierzchołków (BoxGeometry.toNonIndexed) */
 function boxes(g){if(!g||!g.attributes||!g.attributes.position||g.index)return null;var a=g.attributes.position.array,n=a.length/3;if(!n||n%36)return null;var R=[];
