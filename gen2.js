@@ -459,7 +459,7 @@ if(typeof _origAnalyze2==='function'){
   window.analyze=function(info){
     var m=_origAnalyze2.apply(this,arguments);
     try{
-      if(m){snapAxesGen2(m);detectFeaturesGen2(m);extractMembersGen2(m);}
+      if(m){/* snapAxesGen2 wyłączone: dociąganie osi z cc48410 psuło regresję Chrome */ detectFeaturesGen2(m);extractMembersGen2(m);}
     }catch(e){window.__gen2SnapErr=String(e)}
     return m;
   };
