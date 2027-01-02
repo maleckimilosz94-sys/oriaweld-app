@@ -345,7 +345,8 @@ function refineKindGen3(m){
   // Rule 2: Flat plate (sheet/laser-cut/mounting plate without bends or structural profile)
   if(!newKind&&!hasStructProf&&!hasFrameTxt){
     var weakSolid=(oldKind==='solid'&&(sc.solid||0)<=0.95&&(sc.frame||0)<0.5&&(sc.rot||0)<0.5);
-    var weakBentNoBend=(oldKind==='bent'&&!hasBendEvidence&&!hasRotTxt);
+    var bentByA3A4b=/A3\/A4b/.test(((m.kindWhy||[]).join(' '))+' '+String((m.pick&&m.pick.name)||''));
+    var weakBentNoBend=(oldKind==='bent'&&!hasBendEvidence&&!hasRotTxt&&!bentByA3A4b);
     var thinFakeFrame=(oldKind==='frame'&&!hasStructProf&&!hasFrameTxt&&thinRatio<=0.08&&sz[0]>0&&sz[0]<=12);
     if(weakSolid||weakBentNoBend||thinFakeFrame){
       if(hasPlateTxt&&!hasBendEvidence){
