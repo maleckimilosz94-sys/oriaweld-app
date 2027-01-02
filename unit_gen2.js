@@ -84,5 +84,14 @@ const m3 = {
 K.snapAxesGen2(m3);
 T('snapAxesGen2: plate thickness from BL3 -> 250x245x3', m3.size[0] === 250 && m3.size[1] === 245 && m3.size[2] === 3);
 
+// 5. parseOcrCutCallouts
+const co = K.parseOcrCutCallouts([
+  { text: '4xØ18', x: 200, y: 200, w: 40, h: 16 },
+  { text: 'M6', x: 250, y: 220, w: 24, h: 16 },
+  { text: 'Ø9', x: 300, y: 240, w: 24, h: 16 },
+  { text: 'M50 x 1.5', x: 400, y: 240, w: 60, h: 16 }
+], null);
+T('parseOcrCutCallouts: 4xØ18 + M6 + Ø9 (bez M50)', co.length === 3 && co[0].d === 18 && co[0].qty === 4 && co[1].type === 'thread' && co[1].d === 6 && co[2].d === 9);
+
 console.log('unit gen2: ' + ok + '/' + (ok + bad) + (bad ? ' FAIL' : ' PASS'));
 process.exit(bad ? 1 : 0);

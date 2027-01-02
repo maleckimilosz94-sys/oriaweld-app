@@ -170,7 +170,194 @@ function snapAxesGen2(m){
   return m.__gen2Snap;
 }
 
-window.__gen2Core={isOn:isOn,cleanScaleOutliersGen2:cleanScaleOutliersGen2,snapAxesGen2:snapAxesGen2};
+
+function parseOcrCutCallouts(allBoxes, tbBox){
+  var out=[];
+  if(!Array.isArray(allBoxes))return out;
+  var seen={};
+  for(var i=0;i<allBoxes.length;i++){
+    var b=allBoxes[i];
+    if(!b||!b.text)continue;
+    if(tbBox&&b.x>=tbBox.x-4&&b.y>=tbBox.y-4&&b.x+(b.w||0)<=tbBox.x+tbBox.w+4&&b.y+(b.h||0)<=tbBox.y+tbBox.h+4)continue;
+    var t=String(b.text).trim().replace(/,/g,'.');
+    // Match optional qty prefix/suffix + Ø/Φ diameter anywhere in token
+    var m=/(?:(\d{1,2})\s*[xX×]\s*)?[ØΦøφ]\s*(\d+(?:\.\d+)?)(?:\s*\(\s*(\d{1,2})\s*[xX×]\s*\)|\s*[xX×]\s*(\d{1,2}))?/.exec(t);
+    if(m){
+      var d=parseFloat(m[2]);
+      var qty=parseInt(m[1]||m[3]||m[4]||'1',10);
+      if(d>=2&&d<=600&&qty>=1&&qty<=48){
+        // Check if previous adjacent box on same line is "<qty>x" or "<qty>×"
+        if(qty===1&&i>0){
+          var pb=allBoxes[i-1];
+          if(pb&&pb.text&&Math.abs((pb.y||0)-(b.y||0))<Math.max(18,(b.h||12)*1.5)&&b.x-(pb.x+(pb.w||0))<40){
+            var pm=/^(\d{1,2})\s*[xX×]$/.exec(String(pb.text).trim());
+            if(pm){var pq=parseInt(pm[1],10);if(pq>=2&&pq<=48)qty=pq;}
+          }
+        }
+        var key='h_'+d+'_'+qty;
+        if(!seen[key]||qty===1){seen[key]=(seen[key]||0)+1;out.push({type:'hole',d:d,qty:qty,x:b.x+(b.w||0)/2,y:b.y+(b.h||0)/2,text:t});}
+      }
+      continue;
+    }
+    // Match metric thread M3..M36 (exclude fine pitch shaft threads like M50x1.5)
+    m=/(?:^|[\s(])(?:(\d{1,2})\s*[xX×]\s*)?M(\d{1,2})(?:\b|[^0-9])(?:\s*\(\s*(\d{1,2})\s*[xX×]\s*\))?/i.exec(t);
+    if(m&&!/M\d+\s*[xX×]\s*[12]\./i.test(t)){
+      var md=parseInt(m[2],10);
+      var mqty=parseInt(m[1]||m[3]||'1',10);
+      if(md>=3&&md<=36&&mqty>=1&&mqty<=24){
+        out.push({type:'thread',d:md,qty:mqty,x:b.x+(b.w||0)/2,y:b.y+(b.h||0)/2,text:t});
+      }
+      continue;
+    }
+    // Match explicit slot notation e.g. "SLOT 40x10", "FASOLKA 30x9"
+    m=/\b(?:SLOT|FASOLK\w*)\s*(\d+(?:\.\d+)?)\s*[xX×]\s*(\d+(?:\.\d+)?)/i.exec(t);
+    if(m){
+      var sw=parseFloat(m[1]), sh=parseFloat(m[2]);
+      if(sw>=4&&sh>=2&&sw<=500&&sh<=200){
+        out.push({type:'slot',w:Math.max(sw,sh),h:Math.min(sw,sh),d:Math.min(sw,sh),qty:1,x:b.x+(b.w||0)/2,y:b.y+(b.h||0)/2,text:t});
+      }
+    }
+  }
+  return out;
+}
+
+function detectFeaturesInView(cv, sheet, v, k, ocrBoxes, isFrame){
+  if(!cv||!sheet||!v||!v.ob||!(k>0))return [];
+  var b=v.ob;
+  var mg=Math.max(2,Math.round(Math.min(b.w,b.h)*0.02));
+  var x0=Math.max(0,Math.round(b.x+mg)), y0=Math.max(0,Math.round(b.y+mg));
+  var w=Math.min(sheet.width-x0, Math.round(b.w-2*mg));
+  var h=Math.min(sheet.height-y0, Math.round(b.h-2*mg));
+  if(w<24||h<24)return [];
+
+  var c=document.createElement('canvas');c.width=w;c.height=h;
+  c.getContext('2d').drawImage(sheet,x0,y0,w,h,0,0,w,h);
+  var src=cv.imread(c), g=new cv.Mat(), mk=new cv.Mat();
+  cv.cvtColor(src,g,cv.COLOR_RGBA2GRAY);
+  cv.threshold(g,mk,185,255,cv.THRESH_BINARY_INV);
+
+  // Mask out OCR text boxes inside view so letters/digits (0, 8, O) are never detected as holes
+  if(Array.isArray(ocrBoxes)){
+    for(var bi=0;bi<ocrBoxes.length;bi++){
+      var obx=ocrBoxes[bi];
+      if(!obx)continue;
+      var rx0=Math.floor(obx.x-x0-2), ry0=Math.floor(obx.y-y0-2);
+      var rx1=Math.ceil(obx.x+(obx.w||0)-x0+2), ry1=Math.ceil(obx.y+(obx.h||0)-y0+2);
+      if(rx1<=0||ry1<=0||rx0>=w||ry0>=h)continue;
+      cv.rectangle(mk,new cv.Point(Math.max(0,rx0),Math.max(0,ry0)),new cv.Point(Math.min(w-1,rx1),Math.min(h-1,ry1)),new cv.Scalar(0),-1);
+    }
+  }
+
+  var cs=new cv.MatVector(), hi=new cv.Mat();
+  cv.findContours(mk,cs,hi,cv.RETR_CCOMP,cv.CHAIN_APPROX_SIMPLE);
+  var A=b.w*b.h, raw=[];
+  var maxAreaFrac=isFrame?0.015:0.42;
+  for(var i=0;i<cs.size();i++){
+    var ct=cs.get(i), r=cv.boundingRect(ct), ba=r.width*r.height;
+    // Minimum 6px on both sides eliminates arrowheads, dots, and tiny noise
+    if(r.width<6||r.height<6)continue;
+    if(ba<A*0.0003||ba>A*maxAreaFrac)continue;
+    if(r.x<2||r.y<2||r.x+r.width>w-2||r.y+r.height>h-2)continue;
+    var area=cv.contourArea(ct);
+    if(area<20)continue;
+    var hull=new cv.Mat();cv.convexHull(ct,hull,false,true);
+    var ha=cv.contourArea(hull);hull.delete();
+    if(!(ha>0)||ha/ba<0.65)continue;
+    var perim=cv.arcLength(ct,true);
+    if(!(perim>0))continue;
+    var circ=4*Math.PI*area/(perim*perim);
+    var aspect=Math.max(r.width,r.height)/Math.max(1,Math.min(r.width,r.height));
+    var cxPx=x0+r.x+r.width/2, cyPx=y0+r.y+r.height/2;
+    var wMm=r.width*k, hMm=r.height*k;
+    var xMm=(cxPx-b.x)*k, yMm=(b.y+b.h-cyPx)*k;
+
+    var type=null, d=null;
+    if(aspect<=1.35&&circ>=0.66&&wMm>=2.5&&hMm>=2.5){
+      type='hole'; d=(wMm+hMm)/2;
+    } else if(!isFrame&&aspect>1.35&&aspect<=7.5&&circ>=0.40&&ha/ba>=0.78&&area/ba>=0.62&&Math.min(wMm,hMm)>=3.5){
+      type='slot'; d=Math.min(wMm,hMm);
+    } else if(!isFrame&&ba>=A*0.015&&area/ba>=0.75&&aspect<=5.0&&circ>=0.45){
+      type='cutout'; d=null;
+    }
+    if(type){
+      raw.push({type:type,d:d,w:Math.max(wMm,hMm),h:Math.min(wMm,hMm),x:xMm,y:yMm,cxPx:cxPx,cyPx:cyPx,rPx:Math.max(r.width,r.height)/2,area:ba,src:'gen2cv'});
+    }
+  }
+  src.delete();g.delete();mk.delete();cs.delete();hi.delete();
+
+  // Merge concentric contours (inner+outer stroke or threaded rings): keep outer
+  raw.sort(function(a,b){return b.area-a.area});
+  var merged=[];
+  for(var i=0;i<raw.length;i++){
+    var cur=raw[i];
+    var dup=false;
+    for(var j=0;j<merged.length;j++){
+      var prev=merged[j];
+      var dist=Math.hypot(cur.cxPx-prev.cxPx, cur.cyPx-prev.cyPx);
+      if(dist<=Math.max(prev.rPx,cur.rPx)*0.85){dup=true;break;}
+    }
+    if(!dup)merged.push(cur);
+  }
+  return merged.slice(0,48);
+}
+
+function detectFeaturesGen2(m){
+  if(!m||!m.info||!(m.mmpx>0))return [];
+  var cv=m.info.cv||window.cv, sh=m.info.sheet;
+  var views=((m.V&&m.V.ortho)||[]).filter(function(v){return v&&v.ob&&!v.iso&&!v.detail});
+  var allBoxes=m.info.allBoxes||[];
+  var tbBox=m.info.res&&m.info.res.titleBlockBox||null;
+  var callouts=parseOcrCutCallouts(allBoxes,tbBox);
+  var isFrame=(m.kind==='frame');
+
+  // Run CV feature detection on all ortho views and pick primary face view
+  var bestViewFeats=[];
+  var bestScore=-1;
+  if(cv&&sh&&views.length){
+    for(var i=0;i<views.length;i++){
+      var v=views[i];
+      var feats=[];
+      try{feats=detectFeaturesInView(cv,sh,v,m.mmpx,allBoxes,isFrame);}catch(e){}
+      var area=(v.ob.w||0)*(v.ob.h||0);
+      var sc=feats.length*1e6+area;
+      if(feats.length>0&&sc>bestScore){bestScore=sc;bestViewFeats=feats;}
+    }
+  }
+
+  // Match detected geometric holes/slots to OCR callouts (snap diameter within ±28% or ±2mm)
+  var usedCallouts=new Array(callouts.length).fill(0);
+  for(var i=0;i<bestViewFeats.length;i++){
+    var f=bestViewFeats[i];
+    if(!(f.d>0))continue;
+    var bestC=-1, bestErr=1e9;
+    for(var j=0;j<callouts.length;j++){
+      var co=callouts[j];
+      if(!(co.d>0)||usedCallouts[j]>=co.qty)continue;
+      var err=Math.abs(f.d-co.d)/Math.max(1,co.d);
+      if((err<=0.28||Math.abs(f.d-co.d)<=2.0)&&err<bestErr){bestErr=err;bestC=j;}
+    }
+    if(bestC>=0){
+      f.d=callouts[bestC].d;
+      if(callouts[bestC].type==='thread')f.type='thread';
+      f.src='gen2cv+ocr';
+      usedCallouts[bestC]++;
+    }
+  }
+
+  // Add remaining explicit OCR callouts not yet matched geometrically (cap at 32 total)
+  var out=bestViewFeats.slice();
+  for(var j=0;j<callouts.length;j++){
+    var co=callouts[j];
+    var rem=co.qty-usedCallouts[j];
+    for(var r=0;r<rem&&out.length<32;r++){
+      out.push({type:co.type,d:co.d||null,w:co.w||null,h:co.h||null,x:null,y:null,src:'gen2ocr'});
+    }
+  }
+  m.features=out;
+  return out;
+}
+
+window.__gen2Core={isOn:isOn,cleanScaleOutliersGen2:cleanScaleOutliersGen2,snapAxesGen2:snapAxesGen2,parseOcrCutCallouts:parseOcrCutCallouts,detectFeaturesGen2:detectFeaturesGen2};
 
 if(!isOn())return;
 
@@ -193,7 +380,7 @@ if(typeof _origAnalyze2==='function'){
   window.analyze=function(info){
     var m=_origAnalyze2.apply(this,arguments);
     try{
-      if(m)snapAxesGen2(m);
+      if(m){snapAxesGen2(m);detectFeaturesGen2(m);}
     }catch(e){window.__gen2SnapErr=String(e)}
     return m;
   };
