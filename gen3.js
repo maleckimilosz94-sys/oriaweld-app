@@ -381,11 +381,92 @@ function refineKindGen3(m){
   return m.__gen3Kind;
 }
 
+
+// (c) Pozycje otworow liczone od obrysu czesci, nie od ramki rzutu v.ob (ramka obejmuje margines i linie).
+// Nie dodaje ani nie usuwa cech: przesuwa tylko istniejace pozycje CV o margines miedzy ramka rzutu a obrysem czesci.
+function partOutlineInView(cv, sheet, v, ocrBoxes){
+  var b=v.ob;
+  var x0=Math.max(0,Math.round(b.x)), y0=Math.max(0,Math.round(b.y));
+  var w=Math.min(sheet.width-x0, Math.round(b.w)), h=Math.min(sheet.height-y0, Math.round(b.h));
+  if(w<24||h<24)return null;
+  var c=document.createElement('canvas');c.width=w;c.height=h;
+  c.getContext('2d').drawImage(sheet,x0,y0,w,h,0,0,w,h);
+  var src=cv.imread(c), g=new cv.Mat(), mk=new cv.Mat();
+  cv.cvtColor(src,g,cv.COLOR_RGBA2GRAY);
+  cv.threshold(g,mk,185,255,cv.THRESH_BINARY_INV);
+  if(Array.isArray(ocrBoxes)){
+    for(var bi=0;bi<ocrBoxes.length;bi++){
+      var obx=ocrBoxes[bi]; if(!obx)continue;
+      var rx0=Math.floor(obx.x-x0-2), ry0=Math.floor(obx.y-y0-2);
+      var rx1=Math.ceil(obx.x+(obx.w||0)-x0+2), ry1=Math.ceil(obx.y+(obx.h||0)-y0+2);
+      if(rx1<=0||ry1<=0||rx0>=w||ry0>=h)continue;
+      cv.rectangle(mk,new cv.Point(Math.max(0,rx0),Math.max(0,ry0)),new cv.Point(Math.min(w-1,rx1),Math.min(h-1,ry1)),new cv.Scalar(0),-1);
+    }
+  }
+  // Domkniecie przerw w obrysie (linie przerywane, przerwy na strzalki)
+  var ker=cv.getStructuringElement(cv.MORPH_RECT,new cv.Size(3,3));
+  cv.dilate(mk,mk,ker); ker.delete();
+  var cs=new cv.MatVector(), hi=new cv.Mat();
+  cv.findContours(mk,cs,hi,cv.RETR_EXTERNAL,cv.CHAIN_APPROX_SIMPLE);
+  // Najwiekszy kontur, ktorego ramka nie dotyka brzegu wycinka (linie wymiarowe poza czescia zwykle dochodza do brzegu ramki rzutu lub sa osobne)
+  var best=null, bestA=0, all=null, allA=0;
+  for(var i=0;i<cs.size();i++){
+    var r=cv.boundingRect(cs.get(i)), a=r.width*r.height;
+    if(a>allA){allA=a;all=r;}
+    var touches=(r.x<=1)||(r.y<=1)||(r.x+r.width>=w-1)||(r.y+r.height>=h-1);
+    if(!touches&&a>bestA){bestA=a;best=r;}
+  }
+  var pick=all;
+  if(best&&all&&bestA>=allA*0.6)pick=best;
+  var out=null;
+  if(pick&&pick.width>=w*0.45&&pick.height>=h*0.45){
+    out={x0:x0+pick.x,y0:y0+pick.y,x1:x0+pick.x+pick.width,y1:y0+pick.y+pick.height,vw:w,vh:h};
+  }
+  src.delete();g.delete();mk.delete();cs.delete();hi.delete();
+  return out;
+}
+
+function reoriginFeaturesGen3(m){
+  if(!m||!m.info||!(m.mmpx>0)||!Array.isArray(m.features))return null;
+  var cv=m.info.cv||window.cv, sh=m.info.sheet;
+  if(!cv||!sh)return null;
+  var views=((m.V&&m.V.ortho)||[]).filter(function(v){return v&&v.ob&&!v.iso&&!v.detail});
+  if(!views.length)return null;
+  var boxes=m.info.allBoxes||[];
+  var k=m.mmpx, cache={}, moved=0, log=[];
+  for(var i=0;i<m.features.length;i++){
+    var f=m.features[i];
+    if(!f||f.cxPx==null||f.cyPx==null||f.x==null||f.y==null)continue;
+    var vi=-1;
+    for(var j=0;j<views.length;j++){
+      var b=views[j].ob;
+      if(f.cxPx>=b.x&&f.cxPx<=b.x+b.w&&f.cyPx>=b.y&&f.cyPx<=b.y+b.h){vi=j;break;}
+    }
+    if(vi<0)continue;
+    if(!(vi in cache)){try{cache[vi]=partOutlineInView(cv,sh,views[vi],boxes);}catch(e){cache[vi]=null;}}
+    var p=cache[vi]; if(!p)continue;
+    var b2=views[vi].ob;
+    var nx=(f.cxPx-p.x0)*k, ny=(p.y1-f.cyPx)*k;
+    var dx=nx-f.x, dy=ny-f.y;
+    // Margines musi byc niewielki wzgledem rzutu; duzy skok oznacza zly kontur.
+    if(Math.abs(dx)>0.25*b2.w*k||Math.abs(dy)>0.25*b2.h*k)continue;
+    if(nx< -1||ny< -1)continue;
+    if(Math.abs(dx)<0.3&&Math.abs(dy)<0.3)continue;
+    log.push([+f.x.toFixed(1),+f.y.toFixed(1),+nx.toFixed(1),+ny.toFixed(1)]);
+    f.x=Math.max(0,nx); f.y=Math.max(0,ny); f.src=(f.src||'')+'+g3org';
+    moved++;
+  }
+  if(!moved)return null;
+  m.__gen3Origin={moved:moved,log:log};
+  return m.__gen3Origin;
+}
+
 window.__gen3Core={
   isOn:isOn,
   verifyOuterDimLine:verifyOuterDimLine,
   assignDimLineAxesGen3:assignDimLineAxesGen3,
-  refineKindGen3:refineKindGen3
+  refineKindGen3:refineKindGen3,
+  reoriginFeaturesGen3:reoriginFeaturesGen3
 };
 
 if(!isOn())return;
@@ -398,6 +479,7 @@ if(typeof _origAnalyze3==='function'){
       if(m){
         refineKindGen3(m);
         assignDimLineAxesGen3(m);
+        reoriginFeaturesGen3(m);
       }
     }catch(e){window.__gen3Err=String(e)}
     return m;
