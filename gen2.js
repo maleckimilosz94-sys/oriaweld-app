@@ -357,7 +357,86 @@ function detectFeaturesGen2(m){
   return out;
 }
 
-window.__gen2Core={isOn:isOn,cleanScaleOutliersGen2:cleanScaleOutliersGen2,snapAxesGen2:snapAxesGen2,parseOcrCutCallouts:parseOcrCutCallouts,detectFeaturesGen2:detectFeaturesGen2};
+
+function extractMembersGen2(m){
+  if(!m||m.kind!=='frame')return null;
+  var sz=m.size;
+  if(!Array.isArray(sz)||sz.length<3)return null;
+  var sx=Number(sz[0])||0, sy=Number(sz[1])||0, sh=Number(sz[2])||0;
+  if(!(sx>0&&sy>0&&sh>0))return null;
+
+  // Determine profile width pw (mm) from OCR profile parser or geo userData
+  var pw=0, profName='';
+  try{
+    var pf=(typeof window.parseProf==='function'&&m.info&&m.info.allText)?window.parseProf(m.info.allText,false):null;
+    var pfa=pf&&(pf.a||pf.w||0), pfb=pf&&(pf.b||pf.h||pfa);
+    if(pfa>0||pfb>0){
+      pw=Math.min(pfa||pfb, pfb||pfa);
+      profName=(pf.txt)||((pf.k||pf.type||'RHS').toUpperCase()+' '+(pfa||pw)+'x'+(pfb||pw)+(pf.t?'x'+pf.t:''));
+    }
+  }catch(e){}
+  if(!(pw>0)&&m.pick&&m.pick.geo&&m.pick.geo.userData&&m.pick.geo.userData.profile){
+    var up=m.pick.geo.userData.profile;
+    pw=Math.min(up.w||up.h||0, up.h||up.w||0);
+    if(pw>0)profName=up.raw||((up.type||'RHS')+' '+pw+'x'+pw);
+  }
+  if(!(pw>=10&&pw<=300))return null;
+
+  var out=[];
+  var dims=[sx,sy,sh];
+  var mn=Math.min(sx,sy,sh), mx=Math.max(sx,sy,sh);
+
+  // Check if a clean 3D box frame (all 3 axes >= 3.5*pw, reasonable aspect <= 12)
+  // Standard welded 3D box-frame corner-joint topology (same rule as members.js):
+  // 4 continuous vertical posts (H = sz[2]), 4 X-rails trimmed by 2*pw, 4 Y-rails trimmed by 2*pw.
+  // General confidence guard: only synthesize 3D box / 2D frame members when axes are real calibrated dimensions
+  // (not uncalibrated equal-float fallbacks like [2000, 700.7, 700.7] from a single-axis view)
+  var isNearInt=function(v){return Math.abs(v-Math.round(v))<0.2};
+  var nInt=(isNearInt(sx)?1:0)+(isNearInt(sy)?1:0)+(isNearInt(sh)?1:0);
+  var dupFloat=(Math.abs(sx-sy)<0.5&&!isNearInt(sx))||(Math.abs(sy-sh)<0.5&&!isNearInt(sy))||(Math.abs(sx-sh)<0.5&&!isNearInt(sx));
+  var nOrtho=(m.V&&m.V.ortho)?m.V.ortho.length:2;
+  if(dupFloat||nInt<2)return null;
+
+  if(nOrtho>=2&&nInt===3&&mn>=3.5*pw&&mx<=12*mn){
+    var Lx=Math.round(sx-2*pw);
+    var Ly=Math.round(sy-2*pw);
+    var Lz=Math.round(sh);
+    if(Lx>pw&&Ly>pw&&Lz>pw){
+      // Group equal lengths
+      var map={};
+      [[4,Lz],[4,Lx],[4,Ly]].forEach(function(pair){
+        var k=String(pair[1]);
+        map[k]=(map[k]||0)+pair[0];
+      });
+      Object.keys(map).sort(function(a,b){return Number(b)-Number(a)}).forEach(function(k){
+        out.push({qty:map[k],len:Number(k),prof:profName,src:'gen2box3d'});
+      });
+    }
+  } else if(nInt===3&&mn<3.5*pw&&mx>=4*pw){
+    // Flat 2D frame (depth/thickness ~ 1 profile width): 2 outer rails + 2 inner cross-rails
+    var sorted=dims.slice().sort(function(a,b){return b-a});
+    var L1=Math.round(sorted[0]);
+    var L2=Math.round(sorted[1]-2*pw);
+    if(L1>pw&&L2>pw){
+      out.push({qty:2,len:L1,prof:profName,src:'gen2box2d'});
+      out.push({qty:2,len:L2,prof:profName,src:'gen2box2d'});
+    }
+  }
+
+  if(out.length){
+    m.membersList=out;
+    // Also populate human-readable partsList on geo userData if currently a single uninformative summary line
+    if(m.pick&&m.pick.geo&&m.pick.geo.userData){
+      var curPl=m.pick.geo.userData.partsList;
+      if(!Array.isArray(curPl)||curPl.length<=1){
+        m.pick.geo.userData.partsList=out.map(function(e){return e.qty+' × profil '+e.prof+', dł. '+e.len+' mm'});
+      }
+    }
+  }
+  return out;
+}
+
+window.__gen2Core={isOn:isOn,cleanScaleOutliersGen2:cleanScaleOutliersGen2,snapAxesGen2:snapAxesGen2,parseOcrCutCallouts:parseOcrCutCallouts,detectFeaturesGen2:detectFeaturesGen2,extractMembersGen2:extractMembersGen2};
 
 if(!isOn())return;
 
@@ -380,7 +459,7 @@ if(typeof _origAnalyze2==='function'){
   window.analyze=function(info){
     var m=_origAnalyze2.apply(this,arguments);
     try{
-      if(m){snapAxesGen2(m);detectFeaturesGen2(m);}
+      if(m){snapAxesGen2(m);detectFeaturesGen2(m);extractMembersGen2(m);}
     }catch(e){window.__gen2SnapErr=String(e)}
     return m;
   };

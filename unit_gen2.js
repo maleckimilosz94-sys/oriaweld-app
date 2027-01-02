@@ -93,5 +93,17 @@ const co = K.parseOcrCutCallouts([
 ], null);
 T('parseOcrCutCallouts: 4xØ18 + M6 + Ø9 (bez M50)', co.length === 3 && co[0].d === 18 && co[0].qty === 4 && co[1].type === 'thread' && co[1].d === 6 && co[2].d === 9);
 
+// 6. extractMembersGen2: 3D box frame & non-frame rejection
+const mf3 = { kind: 'frame', size: [1200, 600, 800], pick: { geo: { userData: { profile: { type: 'RHS', w: 40, h: 40, raw: 'RHS 40x40x3' }, partsList: ['24 × profil 40×40 (z opisu)'] } } } };
+const ml3 = K.extractMembersGen2(mf3);
+T('extractMembersGen2: rama 3D 1200×600×800 RHS 40 -> 4×1120, 4×800, 4×520',
+  Array.isArray(ml3) && ml3.length === 3 && ml3[0].len === 1120 && ml3[0].qty === 4 && ml3[1].len === 800 && ml3[1].qty === 4 && ml3[2].len === 520 && ml3[2].qty === 4);
+
+const mfPlate = { kind: 'plate', size: [300, 180, 10], pick: { geo: { userData: {} } } };
+T('extractMembersGen2: plate -> null (brak FP)', K.extractMembersGen2(mfPlate) === null);
+
+const mfUncal = { kind: 'frame', size: [2000, 700.7, 700.7], pick: { geo: { userData: { profile: { type: 'RHS', w: 100, h: 100 } } } } };
+T('extractMembersGen2: nieskalibrowane osie [2000,700.7,700.7] -> null (bez FP)', K.extractMembersGen2(mfUncal) === null);
+
 console.log('unit gen2: ' + ok + '/' + (ok + bad) + (bad ? ' FAIL' : ' PASS'));
 process.exit(bad ? 1 : 0);
