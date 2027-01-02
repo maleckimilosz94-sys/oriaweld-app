@@ -2,6 +2,8 @@
    Ogólne poprawki silnika rozpoznawania (KROK 3):
    (a) assignDimLineAxesGen3: przypisywanie wymiaru do osi na podstawie zweryfikowanej
        zewnętrznej linii wymiarowej i jej zakończeń (strzałki / linie pomocnicze) w danym rzucie.
+   (b) refineKindGen3: ogólna poprawa klasyfikacji rodzaju elementu (plate / rot / bent)
+       na podstawie tekstu technicznego, wymiarów Ø/kątów i geometrii rzutów ortogonalnych.
    OFF (#gen3=0): plik nie instaluje żadnych opakowań funkcji. */
 (function(){'use strict';
 function q(){try{return (location.hash||'')+'&'+(location.search||'')}catch(e){return ''}}
@@ -220,7 +222,6 @@ function assignDimLineAxesGen3(m){
     }
   }
 
-  // Fallback rescue: if scale had low/no confidence and we have a tightly aligned outer dim line
   var lowConf=(!m.scaleConf||m.scaleConf==='niska'||m.scaleConf==='brak'||m.scaleConf==='domyślna');
   if(!kCons&&lowConf&&clean.length===1){
     var only=clean[0];
@@ -275,7 +276,116 @@ function assignDimLineAxesGen3(m){
   return m.__gen3Axes;
 }
 
-window.__gen3Core={isOn:isOn,verifyOuterDimLine:verifyOuterDimLine,assignDimLineAxesGen3:assignDimLineAxesGen3};
+// (b) General kind refinement based on CAD text cues, Ø/angle dimensions, profile, and ortho view proportions.
+function refineKindGen3(m){
+  if(!m||!m.kind)return null;
+  // Never touch manual overrides or protected multi-body / pipe kinds
+  if(m.p2||m.certoLow||m.b2e||m.kind==='mixed'||m.kind==='pipe'||m.kindAlias==='mixpp')return null;
+  if((m.kindWhy||[]).indexOf('wybrane ręcznie')>=0)return null;
+
+  var T=String(m.allText||'').toUpperCase().replace(/\s+/g,' ');
+  var sc=m.kindScores||{};
+  var sz=Array.isArray(m.size)&&m.size.length===3?m.size.slice().sort(function(a,b){return a-b}):[0,0,0];
+  var thinRatio=(sz[2]>0)?(sz[0]/sz[2]):1;
+
+  // Profile check: structural profile (RHS/SHS/L/IPE/HEA/HEB/UNP/UPN) vs sheet metal (BL)
+  var pTxt=String(m.profRaw&&(m.profRaw.name||m.profRaw.src||m.profRaw)||'').toUpperCase();
+  var pKind=String(m.parsedProf&&m.parsedProf.k||'').toLowerCase();
+  var hasStructProf=/^(rhs|shs|l|ipe|hea|heb|unp|upn|c|u)$/.test(pKind)||
+    /\b(RHS|SHS|IPE|HEA|HEB|UNP|UPN|SQUARE\s+TUBE|RECTANGULAR\s+TUBE|L-?ANGLE|KĄTOWNIK|KATOWNIK)\b/.test(T+' '+pTxt);
+  var hasBL=(pKind==='bl')||/\bBL\s?\d+(?:[.,]\d)?\b/.test(T+' '+pTxt)||
+    /\b\d{1,2}(?:[.,]\d)?\s?MM\s+(?:S\d{3}|DC0\d|STAL|STEEL|STAHL|ALU|PLATE|SHEET)\b/.test(T);
+
+  var hasElbow=/\b(ELBOW|KOLANO|KRÜMMER|ROHRBOGEN)\b/.test(T);
+  if(hasElbow)return null;
+
+  var hasFrameTxt=/\b(?:MAIN|SIDE|TOP|BASE|UPPER|LOWER|PLATE|BOTTOM)\s+FRAME\b|\bRAMA\b|\bRAHMEN\b|\bFRAME\b/.test(T);
+  var hasBendTxt=/\b(BEND|BENT|BENDING|GIĘT|GIET|GIĘC|GIEC|ABKANT|KANTUNG|BIEG|FOLDED|K-?FACTOR|DEVELOPED\s+LENGTH|ROZWINIĘC|ROZWINIEC)\b/.test(T);
+  var hasRotTxt=/\b(SHAFT|WAŁ|WAL|WELLE|SPINDLE|WRZECIONO|FLANGE|KOŁNIERZ|KOLNIERZ|FLANSCH|BUSHING|TULEJ[AK]|BUCHSE|SPACER|DYSTANS|PULLEY|RING|PIERŚCIEŃ|PIERSCIEN|TURNED|TOCZON|LATHE|AXLE|OŚKA)\b/.test(T);
+  var hasPlateTxt=/\b(LASER[\s-]?CUT\s?PART(?!S)|PLATE|BLACHA|BLECH|SHEET|PLYWOOD|SKLEJKA|SPERRHOLZ|GUSSET|WASHER|PODKŁADKA|PODKLADKA|WINDOW|COVER|SLOT|SHIM|INSULATION)\b/.test(T);
+
+  // Check angle dimensions (bend indicators) and Ø dimensions (rotational indicators)
+  var nums=m.nums||[];
+  var hasBendAngle=false;
+  var diams=[];
+  for(var i=0;i<nums.length;i++){
+    var n=nums[i];
+    if(!n||!n.p)continue;
+    var raw=String(n.raw||n.txt||'');
+    if(/°/.test(raw)&&(n.p.value===90||n.p.value===45||n.p.value===135||n.p.value===60||n.p.value===30))hasBendAngle=true;
+    var pfx=String(n.p.prefix||'').toUpperCase();
+    if((pfx==='Ø'||pfx==='Φ')&&n.p.value>0)diams.push(n.p.value);
+  }
+  var hasBendEvidence=hasBendTxt||hasBendAngle||((sc.bent||0)>=1.8);
+
+  // Ortho view aspect ratios
+  var views=(m.V&&Array.isArray(m.V.ortho))?m.V.ortho.filter(function(v){return v&&v.ob&&!v.iso&&!v.detail&&v.ob.w>10&&v.ob.h>10}):[];
+  var hasThinView=false, hasFlatView=false;
+  for(var vi=0;vi<views.length;vi++){
+    var ar=Math.min(views[vi].ob.w,views[vi].ob.h)/Math.max(views[vi].ob.w,views[vi].ob.h);
+    if(ar<=0.16)hasThinView=true;
+    if(ar>=0.35)hasFlatView=true;
+  }
+
+  var oldKind=m.kind;
+  var newKind=null, reason=null;
+
+  // Rule 1: Rotational parts (shaft / flange / spacer / bushing / ring)
+  if((oldKind==='solid'&&(sc.solid||0)<=0.95)||(oldKind==='bent'&&!hasBL&&!hasBendTxt&&!hasBendAngle&&(sc.bent||0)<=1.5)){
+    if(!hasStructProf&&!hasFrameTxt&&!hasBendTxt){
+      var maxD=diams.length?Math.max.apply(null,diams):0;
+      var bigDiam=(diams.length>=2&&sz[2]>0&&(maxD>=sz[2]*0.65||(sz[2]/Math.max(1,sz[1])>=2.2&&maxD>=sz[1]*0.65)));
+      if(hasRotTxt||bigDiam){
+        newKind='rot';
+        reason=hasRotTxt?'gen3: tekst części obrotowej':'gen3: wymiary Ø główne';
+      }
+    }
+  }
+
+  // Rule 2: Flat plate (sheet/laser-cut/mounting plate without bends or structural profile)
+  if(!newKind&&!hasStructProf&&!hasFrameTxt){
+    var weakSolid=(oldKind==='solid'&&(sc.solid||0)<=0.95&&(sc.frame||0)<0.5&&(sc.rot||0)<0.5);
+    var weakBentNoBend=(oldKind==='bent'&&!hasBendEvidence&&!hasRotTxt);
+    var thinFakeFrame=(oldKind==='frame'&&!hasStructProf&&!hasFrameTxt&&thinRatio<=0.08&&sz[0]>0&&sz[0]<=12);
+    if(weakSolid||weakBentNoBend||thinFakeFrame){
+      if(hasPlateTxt&&!hasBendEvidence){
+        newKind='plate';
+        reason='gen3: tekst płyty/blachy bez gięć';
+      } else if(hasBL&&!hasBendEvidence){
+        newKind='plate';
+        reason='gen3: grubość blachy BL bez gięć';
+      } else if(thinFakeFrame){
+        newKind='plate';
+        reason='gen3: cienka płyta bez profilu ramy';
+      } else if(weakSolid&&hasThinView&&hasFlatView&&!hasBendEvidence&&!hasRotTxt){
+        newKind='plate';
+        reason='gen3: płaska geometria (rzut cienki + czołowy)';
+      }
+    }
+  }
+
+  // Rule 3: Bent sheet metal when stuck in weak solid fallback with explicit bend cues
+  if(!newKind&&oldKind==='solid'&&(sc.solid||0)<=0.95&&!hasStructProf&&!hasFrameTxt&&!hasRotTxt){
+    if(hasBendTxt||(hasBL&&hasBendAngle)){
+      newKind='bent';
+      reason='gen3: tekst/kąty gięcia blachy';
+    }
+  }
+
+  if(!newKind||newKind===oldKind)return null;
+  m.kindFrom=oldKind;
+  m.kind=newKind;
+  m.kindWhy=(m.kindWhy||[]).concat([reason]);
+  m.__gen3Kind={old:oldKind,now:newKind,reason:reason};
+  return m.__gen3Kind;
+}
+
+window.__gen3Core={
+  isOn:isOn,
+  verifyOuterDimLine:verifyOuterDimLine,
+  assignDimLineAxesGen3:assignDimLineAxesGen3,
+  refineKindGen3:refineKindGen3
+};
 
 if(!isOn())return;
 
@@ -284,7 +394,10 @@ if(typeof _origAnalyze3==='function'){
   window.analyze=function(info){
     var m=_origAnalyze3.apply(this,arguments);
     try{
-      if(m){assignDimLineAxesGen3(m);}
+      if(m){
+        refineKindGen3(m);
+        assignDimLineAxesGen3(m);
+      }
     }catch(e){window.__gen3Err=String(e)}
     return m;
   };
