@@ -186,18 +186,40 @@ function assignDimLineAxesGen3(m){
          ((cy>=ob.y-bandH&&cy<=ob.y+12)||(cy>=ob.y+ob.h-12&&cy<=ob.y+ob.h+bandH))){
         var lh=verifyOuterDimLine(gray.data,gray.w,gray.h,ob,n,'h');
         if(lh){
-          verified.push({v:v,orient:'h',val:n.p.value,span:ob.w,lineSpan:lh.span,k:n.p.value/ob.w,errL:lh.errL,errR:lh.errR,sc:lh.sc});
+          verified.push({line:lh,v:v,orient:'h',val:n.p.value,span:ob.w,lineSpan:lh.span,k:n.p.value/ob.w,errL:lh.errL,errR:lh.errR,sc:lh.sc});
         }
       }
       if(cy>=ob.y+ob.h*0.12&&cy<=ob.y+ob.h*0.88&&
          ((cx>=ob.x-bandW&&cx<=ob.x+12)||(cx>=ob.x+ob.w-12&&cx<=ob.x+ob.w+bandW))){
         var lv=verifyOuterDimLine(gray.data,gray.w,gray.h,ob,n,'v');
         if(lv){
-          verified.push({v:v,orient:'v',val:n.p.value,span:ob.h,lineSpan:lv.span,k:n.p.value/ob.h,errL:lv.errL,errR:lv.errR,sc:lv.sc});
+          verified.push({line:lv,v:v,orient:'v',val:n.p.value,span:ob.h,lineSpan:lv.span,k:n.p.value/ob.h,errL:lv.errL,errR:lv.errR,sc:lv.sc});
         }
       }
     }
   }
+  if(!verified.length)return null;
+
+  // Linia lezaca wewnatrz innego rzutu (lub na jego krawedzi) nalezy do tego rzutu:
+  // nie moze sluzyc jako zewnetrzna linia wymiarowa sasiedniego rzutu.
+  verified=verified.filter(function(it){
+    if(!it.line)return true;
+    for(var j=0;j<views.length;j++){
+      var other=views[j];
+      if(other===it.v)continue;
+      var b=other.ob;
+      if(it.orient==='h'){
+        var yy=it.line.y;
+        var ov=Math.min(it.line.r,b.x+b.w)-Math.max(it.line.l,b.x);
+        if(yy>=b.y-2&&yy<=b.y+b.h+2&&ov>=it.lineSpan*0.5)return false;
+      }else{
+        var xx=it.line.x;
+        var ov2=Math.min(it.line.b,b.y+b.h)-Math.max(it.line.t,b.y);
+        if(xx>=b.x-2&&xx<=b.x+b.w+2&&ov2>=it.lineSpan*0.5)return false;
+      }
+    }
+    return true;
+  });
   if(!verified.length)return null;
 
   var perVO={};
