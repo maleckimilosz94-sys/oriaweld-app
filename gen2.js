@@ -382,6 +382,18 @@ function extractMembersGen2(m){
   }
   if(!(pw>=10&&pw<=300))return null;
 
+  // Wysoka pewność: profil ramy jest jawnie opisany jako RHS/SHS i na arkuszu jest tylko jeden przekrój profilu.
+  // Kilka różnych przekrojów oznacza ramę niejednorodną (np. słupy i stężenia), dla której topologia 12 prętów nie obowiązuje.
+  var tx=String((m.info&&m.info.allText)||m.allText||'');
+  if(!/\b(?:RHS|SHS)\b/i.test(tx) && !/RHS|SHS/i.test(profName))return null;
+  var secs={}, re=/(\d{2,3})\s*[x×]\s*(\d{2,3})\s*[x×]\s*(\d+(?:[.,]\d+)?)/gi, mm;
+  while((mm=re.exec(tx))){
+    var a=+mm[1], b=+mm[2];
+    var key=Math.min(a,b)+'x'+Math.max(a,b);
+    secs[key]=1;
+  }
+  if(Object.keys(secs).length>1)return null;
+
   var out=[];
   var dims=[sx,sy,sh];
   var mn=Math.min(sx,sy,sh), mx=Math.max(sx,sy,sh);
@@ -398,9 +410,11 @@ function extractMembersGen2(m){
   if(dupFloat||nInt<2)return null;
 
   if(nOrtho>=2&&nInt===3&&mn>=3.5*pw&&mx<=12*mn){
+    // Oś pionowa silnika to Y = size[1] (układ three.js). Słupy biegną ciągiem i mają długość gabarytu Y.
+    // Belki są docięte do lica słupa: długość = gabaryt osi − 2 × szerokość profilu.
     var Lx=Math.round(sx-2*pw);
-    var Ly=Math.round(sy-2*pw);
-    var Lz=Math.round(sh);
+    var Ly=Math.round(sy);
+    var Lz=Math.round(sh-2*pw);
     if(Lx>pw&&Ly>pw&&Lz>pw){
       // Group equal lengths
       var map={};
